@@ -1543,11 +1543,15 @@ export const syncAdmissionToStudentPortal = async (record: {
   pincode?: string;
   category?: string;
   photoUrl?: string;
+  photo_name?: string;
   identityProofUrl?: string;
+  identity_proof_name?: string;
   marksheetUrl?: string;
   education_proof?: string;
+  education_proof_name?: string;
   casteCertUrl?: string;
   caste_certificate?: string;
+  caste_certificate_name?: string;
   existingPrn?: string;
 }): Promise<{ student: StudentUser; admission: StudentAdmissionRecord }> => {
   const allStudents = getAllRegisteredStudents();
@@ -1577,15 +1581,16 @@ export const syncAdmissionToStudentPortal = async (record: {
       avatar: effectivePhoto,
       photo: effectivePhoto,
       photoUrl: effectivePhoto,
+      photo_name: effectivePhoto ? (record.photo_name || "Passport Photo") : undefined,
       identity_proof: effectiveIdProof,
       identityProofUrl: effectiveIdProof,
-      identity_proof_name: "Identity Proof",
+      identity_proof_name: effectiveIdProof ? (record.identity_proof_name || "Identity Proof") : undefined,
       education_proof: effectiveEduProof,
-      education_proof_name: "Marksheet / Education Proof",
+      education_proof_name: effectiveEduProof ? (record.education_proof_name || "Marksheet / Education Proof") : undefined,
       marksheetUrl: effectiveEduProof,
       caste_certificate: effectiveCasteCert,
       casteCertUrl: effectiveCasteCert,
-      caste_certificate_name: record.category || "Caste Certificate",
+      caste_certificate_name: effectiveCasteCert ? (record.caste_certificate_name || record.category || "Caste Certificate") : undefined,
       registeredAt: new Date().toISOString(),
     };
     const updated = [student, ...allStudents];
@@ -1598,22 +1603,23 @@ export const syncAdmissionToStudentPortal = async (record: {
     if (effectivePhoto && !student.photo) {
       student.photo = effectivePhoto;
       student.photoUrl = effectivePhoto;
+      student.photo_name = record.photo_name || student.photo_name || "Passport Photo";
       if (!student.avatar) student.avatar = effectivePhoto;
     }
     if (effectiveIdProof && !student.identity_proof) {
       student.identity_proof = effectiveIdProof;
       student.identityProofUrl = effectiveIdProof;
-      student.identity_proof_name = "Identity Proof";
+      student.identity_proof_name = record.identity_proof_name || "Identity Proof";
     }
     if (effectiveEduProof && !student.education_proof) {
       student.education_proof = effectiveEduProof;
       student.marksheetUrl = effectiveEduProof;
-      student.education_proof_name = "Marksheet / Education Proof";
+      student.education_proof_name = record.education_proof_name || "Marksheet / Education Proof";
     }
     if (effectiveCasteCert && !student.caste_certificate) {
       student.caste_certificate = effectiveCasteCert;
       student.casteCertUrl = effectiveCasteCert;
-      student.caste_certificate_name = record.category || "Caste Certificate";
+      student.caste_certificate_name = record.caste_certificate_name || record.category || "Caste Certificate";
     }
     localStorage.setItem(ALL_STUDENTS_KEY, JSON.stringify(allStudents));
     await saveStudentToCloud(student);
