@@ -297,6 +297,7 @@ export default function AdminDashboard() {
   } | null>(null);
   const [loadingStudentDocs, setLoadingStudentDocs] = useState<boolean>(false);
   const [loadingAdmissionDocs, setLoadingAdmissionDocs] = useState<boolean>(false);
+  const [checkedAdmissionDocsIds, setCheckedAdmissionDocsIds] = useState<Record<string, boolean>>({});
 
   // Add New Admission Modal State
   const [showAddAdmissionModal, setShowAddAdmissionModal] = useState(false);
@@ -1523,6 +1524,7 @@ export default function AdminDashboard() {
         console.warn("[AdminDashboard] Error fetching full documents:", err);
       } finally {
         setLoadingAdmissionDocs(false);
+        setCheckedAdmissionDocsIds((prev) => ({ ...prev, [admission.id]: true }));
       }
     }
   };
@@ -5843,7 +5845,7 @@ export default function AdminDashboard() {
                               <Download size={12} />
                             </a>
                           </div>
-                        ) : selectedAdmission.photo_name ? (
+                        ) : selectedAdmission.photo_name && !checkedAdmissionDocsIds[selectedAdmission.id] ? (
                           <button
                             type="button"
                             onClick={() => handleViewAdmission(selectedAdmission)}
@@ -5853,7 +5855,7 @@ export default function AdminDashboard() {
                             <span>{loadingAdmissionDocs ? "Loading..." : "Load Photo"}</span>
                           </button>
                         ) : (
-                          <span className="text-[11px] text-stone-400 italic mt-2.5 block">Not uploaded</span>
+                          <span className="text-[11px] text-rose-500 italic mt-2.5 block">Not uploaded</span>
                         )}
                       </div>
 
@@ -5890,7 +5892,7 @@ export default function AdminDashboard() {
                               <Download size={12} />
                             </a>
                           </div>
-                        ) : selectedAdmission.identity_proof_name ? (
+                        ) : selectedAdmission.identity_proof_name && !checkedAdmissionDocsIds[selectedAdmission.id] ? (
                           <button
                             type="button"
                             onClick={() => handleViewAdmission(selectedAdmission)}
@@ -5900,7 +5902,7 @@ export default function AdminDashboard() {
                             <span>{loadingAdmissionDocs ? "Loading..." : "Load ID Proof"}</span>
                           </button>
                         ) : (
-                          <span className="text-[11px] text-stone-400 italic mt-2.5 block">Not uploaded</span>
+                          <span className="text-[11px] text-rose-500 italic mt-2.5 block">Not uploaded</span>
                         )}
                       </div>
 
@@ -5937,7 +5939,7 @@ export default function AdminDashboard() {
                               <Download size={12} />
                             </a>
                           </div>
-                        ) : selectedAdmission.education_proof_name ? (
+                        ) : selectedAdmission.education_proof_name && !checkedAdmissionDocsIds[selectedAdmission.id] ? (
                           <button
                             type="button"
                             onClick={() => handleViewAdmission(selectedAdmission)}
@@ -5947,7 +5949,7 @@ export default function AdminDashboard() {
                             <span>{loadingAdmissionDocs ? "Loading..." : "Load Marksheet"}</span>
                           </button>
                         ) : (
-                          <span className="text-[11px] text-stone-400 italic mt-2.5 block">Not uploaded</span>
+                          <span className="text-[11px] text-rose-500 italic mt-2.5 block">Not uploaded</span>
                         )}
                       </div>
 
@@ -5984,7 +5986,7 @@ export default function AdminDashboard() {
                               <Download size={12} />
                             </a>
                           </div>
-                        ) : selectedAdmission.caste_certificate_name && selectedAdmission.caste_certificate_name !== "General" ? (
+                        ) : selectedAdmission.caste_certificate_name && selectedAdmission.caste_certificate_name !== "General" && !checkedAdmissionDocsIds[selectedAdmission.id] ? (
                           <button
                             type="button"
                             onClick={() => handleViewAdmission(selectedAdmission)}
@@ -5994,7 +5996,7 @@ export default function AdminDashboard() {
                             <span>{loadingAdmissionDocs ? "Loading..." : "Load Caste Cert"}</span>
                           </button>
                         ) : (
-                          <span className="text-[11px] text-stone-400 italic mt-2.5 block">Not uploaded</span>
+                          <span className="text-[11px] text-rose-500 italic mt-2.5 block">Not uploaded</span>
                         )}
                       </div>
                     </div>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, FormEvent } from "react";
+import { useState, useEffect, useRef, FormEvent, ChangeEvent } from "react";
 import {
   LANGUAGE_COURSES,
   LanguageCourse,
@@ -26,6 +26,11 @@ import {
   LoaderCircle,
   Download,
   RotateCcw,
+  Camera,
+  Upload,
+  FileText,
+  Award,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
@@ -42,6 +47,26 @@ interface RegistrationFormProps {
   initialBatch?: string;
   onSuccess?: (registrationData: any) => void;
 }
+
+interface FileUploadData {
+  name: string;
+  size: string;
+  dataUrl: string;
+  type: string;
+}
+
+const emptyUploadData: FileUploadData = {
+  name: "",
+  size: "",
+  dataUrl: "",
+  type: "",
+};
+
+const formatFileSize = (bytes: number) => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
 
 export default function RegistrationForm({
   initialLanguage = "Japanese",
@@ -122,6 +147,39 @@ export default function RegistrationForm({
   const [collegeName, setCollegeName] = useState("");
   const [address, setAddress] = useState("");
 
+  // Required Document Uploads
+  const [photoFile, setPhotoFile] = useState<FileUploadData>(emptyUploadData);
+  const [idProofFile, setIdProofFile] = useState<FileUploadData>(emptyUploadData);
+  const [educationProofFile, setEducationProofFile] = useState<FileUploadData>(emptyUploadData);
+  const [casteCertFile, setCasteCertFile] = useState<FileUploadData>(emptyUploadData);
+
+  const handleDocUpload = (
+    e: ChangeEvent<HTMLInputElement>,
+    setter: (d: FileUploadData) => void,
+    label: string
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1 * 1024 * 1024) {
+      toast.error(`${label} size must be less than 1MB.`);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setter({
+        name: file.name,
+        size: formatFileSize(file.size),
+        dataUrl: reader.result as string,
+        type: file.type,
+      });
+      toast.success(`${label} uploaded successfully!`);
+    };
+    reader.onerror = () => {
+      toast.error(`Failed to read ${label}. Please try again.`);
+    };
+    reader.readAsDataURL(file);
+  };
+
   // Agreement Checkboxes (Sections 9 & 10)
   const [agreeRulesAndPolicy, setAgreeRulesAndPolicy] = useState(false);
   const [agreeRulesOnly, setAgreeRulesOnly] = useState(false);
@@ -166,6 +224,18 @@ export default function RegistrationForm({
     }
     if (!address.trim()) {
       toast.error("Please provide your Address or City.");
+      return;
+    }
+    if (!photoFile.dataUrl) {
+      toast.error("Please upload your Passport Photograph.");
+      return;
+    }
+    if (!idProofFile.dataUrl) {
+      toast.error("Please upload your Identity Proof (Aadhaar / Voter ID / PAN).");
+      return;
+    }
+    if (!educationProofFile.dataUrl) {
+      toast.error("Please upload your Marksheet / Education Proof.");
       return;
     }
     if (!agreeRulesOnly) {
@@ -312,6 +382,14 @@ export default function RegistrationForm({
         education: payload.education,
         college_name: payload.collegeName,
         address: payload.address,
+        photo: photoFile.dataUrl,
+        photo_name: photoFile.name,
+        identity_proof: idProofFile.dataUrl,
+        identity_proof_name: idProofFile.name,
+        education_proof: educationProofFile.dataUrl,
+        education_proof_name: educationProofFile.name,
+        caste_certificate: casteCertFile.dataUrl || undefined,
+        caste_certificate_name: casteCertFile.name || undefined,
         program: `${payload.language} (${payload.level}) - ${payload.batch}`,
         message: `Batch ID: ${activeBatch?.id || ""} | PRN: ${studentPrn} | Payment ID: ${paymentId} | Timing: ${payload.preferredTiming} | Duration: ${payload.duration} | Total Fee: ₹${payload.totalAmount}`,
         amount: payload.totalAmount,
@@ -336,6 +414,16 @@ export default function RegistrationForm({
           education: payload.education,
           collegeName: payload.collegeName,
           address: payload.address,
+          photoUrl: photoFile.dataUrl,
+          photo_name: photoFile.name,
+          identityProofUrl: idProofFile.dataUrl,
+          identity_proof_name: idProofFile.name,
+          marksheetUrl: educationProofFile.dataUrl,
+          education_proof: educationProofFile.dataUrl,
+          education_proof_name: educationProofFile.name,
+          casteCertUrl: casteCertFile.dataUrl || undefined,
+          caste_certificate: casteCertFile.dataUrl || undefined,
+          caste_certificate_name: casteCertFile.name || undefined,
           existingPrn: studentPrn,
         });
       } catch (portalErr) {
@@ -387,6 +475,10 @@ export default function RegistrationForm({
     setEducation("");
     setCollegeName("");
     setAddress("");
+    setPhotoFile(emptyUploadData);
+    setIdProofFile(emptyUploadData);
+    setEducationProofFile(emptyUploadData);
+    setCasteCertFile(emptyUploadData);
     setAgreeRulesAndPolicy(false);
     setAgreeRulesOnly(false);
   };
@@ -772,11 +864,182 @@ export default function RegistrationForm({
               </div>
             </div>
 
-            {/* 3. Payment Confirmation Breakdown (Requirement 9 & 8) */}
+            {/* 3. Required Verification Documents */}
+            <div className="border-t border-[#f1f3ed] pt-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-[#24312d] flex items-center gap-2">
+                  <FileCheck size={16} className="text-[#b5623b]" />
+                  3. Required Verification Documents
+                </h3>
+                <span className="text-[11px] font-medium text-[#65706a]">
+                  Accepted: JPG, PNG or PDF (Max 1MB per file)
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* 1. Passport Photo */}
+                <div className="rounded-2xl border-2 border-dashed border-[#d5d9cf] bg-[#fbfaf7] p-4 flex flex-col justify-between hover:border-[#b5623b]/50 transition">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#24312d]">
+                      <Camera size={15} className="text-[#b5623b]" />
+                      Passport Photo <span className="text-red-500">*</span>
+                    </span>
+                    <span className="rounded bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700 border border-red-200">
+                      Required
+                    </span>
+                  </div>
+                  {photoFile.name ? (
+                    <div className="mt-3 flex items-center justify-between bg-white p-2.5 rounded-xl border border-[#e2e5dc]">
+                      <div className="truncate mr-2">
+                        <p className="text-xs font-bold text-emerald-800 truncate">✓ {photoFile.name}</p>
+                        <p className="text-[10px] text-[#65706a]">{photoFile.size}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPhotoFile(emptyUploadData)}
+                        className="text-red-500 hover:text-red-700 shrink-0 p-1 cursor-pointer"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-white border border-[#d5d9cf] py-2.5 text-xs font-bold text-[#24312d] hover:border-[#b5623b] hover:text-[#b5623b] cursor-pointer transition shadow-2xs">
+                      <Upload size={14} className="text-[#b5623b]" />
+                      <span>Upload Passport Photo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleDocUpload(e, setPhotoFile, "Passport Photograph")}
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {/* 2. Identity Proof */}
+                <div className="rounded-2xl border-2 border-dashed border-[#d5d9cf] bg-[#fbfaf7] p-4 flex flex-col justify-between hover:border-[#b5623b]/50 transition">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#24312d]">
+                      <ShieldCheck size={15} className="text-[#b5623b]" />
+                      Identity Proof (Aadhaar/PAN) <span className="text-red-500">*</span>
+                    </span>
+                    <span className="rounded bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700 border border-red-200">
+                      Required
+                    </span>
+                  </div>
+                  {idProofFile.name ? (
+                    <div className="mt-3 flex items-center justify-between bg-white p-2.5 rounded-xl border border-[#e2e5dc]">
+                      <div className="truncate mr-2">
+                        <p className="text-xs font-bold text-emerald-800 truncate">✓ {idProofFile.name}</p>
+                        <p className="text-[10px] text-[#65706a]">{idProofFile.size}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIdProofFile(emptyUploadData)}
+                        className="text-red-500 hover:text-red-700 shrink-0 p-1 cursor-pointer"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-white border border-[#d5d9cf] py-2.5 text-xs font-bold text-[#24312d] hover:border-[#b5623b] hover:text-[#b5623b] cursor-pointer transition shadow-2xs">
+                      <Upload size={14} className="text-[#b5623b]" />
+                      <span>Upload ID Proof</span>
+                      <input
+                        type="file"
+                        accept=".pdf,image/*"
+                        className="hidden"
+                        onChange={(e) => handleDocUpload(e, setIdProofFile, "Identity Proof")}
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {/* 3. Marksheet / Education Proof */}
+                <div className="rounded-2xl border-2 border-dashed border-[#d5d9cf] bg-[#fbfaf7] p-4 flex flex-col justify-between hover:border-[#b5623b]/50 transition">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#24312d]">
+                      <FileText size={15} className="text-[#b5623b]" />
+                      Marksheet / Education Proof <span className="text-red-500">*</span>
+                    </span>
+                    <span className="rounded bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700 border border-red-200">
+                      Required
+                    </span>
+                  </div>
+                  {educationProofFile.name ? (
+                    <div className="mt-3 flex items-center justify-between bg-white p-2.5 rounded-xl border border-[#e2e5dc]">
+                      <div className="truncate mr-2">
+                        <p className="text-xs font-bold text-emerald-800 truncate">✓ {educationProofFile.name}</p>
+                        <p className="text-[10px] text-[#65706a]">{educationProofFile.size}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEducationProofFile(emptyUploadData)}
+                        className="text-red-500 hover:text-red-700 shrink-0 p-1 cursor-pointer"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-white border border-[#d5d9cf] py-2.5 text-xs font-bold text-[#24312d] hover:border-[#b5623b] hover:text-[#b5623b] cursor-pointer transition shadow-2xs">
+                      <Upload size={14} className="text-[#b5623b]" />
+                      <span>Upload Marksheet / Proof</span>
+                      <input
+                        type="file"
+                        accept=".pdf,image/*"
+                        className="hidden"
+                        onChange={(e) => handleDocUpload(e, setEducationProofFile, "Education Proof")}
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {/* 4. Caste Certificate (Optional) */}
+                <div className="rounded-2xl border-2 border-dashed border-[#d5d9cf] bg-[#fbfaf7] p-4 flex flex-col justify-between hover:border-[#b5623b]/50 transition">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#24312d]">
+                      <Award size={15} className="text-[#b5623b]" />
+                      Caste Certificate
+                    </span>
+                    <span className="rounded bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-600 border border-stone-200">
+                      Optional
+                    </span>
+                  </div>
+                  {casteCertFile.name ? (
+                    <div className="mt-3 flex items-center justify-between bg-white p-2.5 rounded-xl border border-[#e2e5dc]">
+                      <div className="truncate mr-2">
+                        <p className="text-xs font-bold text-emerald-800 truncate">✓ {casteCertFile.name}</p>
+                        <p className="text-[10px] text-[#65706a]">{casteCertFile.size}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCasteCertFile(emptyUploadData)}
+                        className="text-red-500 hover:text-red-700 shrink-0 p-1 cursor-pointer"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-white border border-[#d5d9cf] py-2.5 text-xs font-bold text-[#24312d] hover:border-[#b5623b] hover:text-[#b5623b] cursor-pointer transition shadow-2xs">
+                      <Upload size={14} className="text-[#b5623b]" />
+                      <span>Upload Caste Certificate</span>
+                      <input
+                        type="file"
+                        accept=".pdf,image/*"
+                        className="hidden"
+                        onChange={(e) => handleDocUpload(e, setCasteCertFile, "Caste Certificate")}
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* 4. Payment Confirmation Breakdown (Requirement 9 & 8) */}
             <div className="border-t border-[#f1f3ed] pt-6 space-y-3">
               <h3 className="text-sm font-bold uppercase tracking-wider text-[#24312d] flex items-center gap-2">
                 <ShieldCheck size={16} className="text-[#b5623b]" />
-                3. Payment Confirmation
+                4. Payment Confirmation
               </h3>
 
               <div className="rounded-2xl border border-[#e2e5dc] bg-[#fbfaf7] p-5 space-y-2.5">
