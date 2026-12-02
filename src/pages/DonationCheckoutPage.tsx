@@ -280,7 +280,7 @@ export default function DonationCheckoutPage() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           {/* Breadcrumb */}
           <div className="mb-6 flex items-center gap-2 text-xs text-[#65706a]">
-            <Link to="/" className="hover:text-[#b5623b] transition">
+            <Link to="/home" className="hover:text-[#b5623b] transition">
               Home
             </Link>
             <ChevronRight size={13} />

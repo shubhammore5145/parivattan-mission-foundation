@@ -238,7 +238,7 @@ export default function StudentPortalPage() {
     <div className="student-portal-app font-sans min-h-screen bg-[#f3f6fc] flex flex-col justify-between overflow-x-hidden selection:bg-[#3b5bfd]/20">
       {/* Top Floating Clean Navigation */}
       <header className="px-4 sm:px-10 py-3 sm:py-4 flex items-center justify-between border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-        <Link to="/" className="flex items-center gap-2.5 sm:gap-3 group">
+        <Link to="/home" className="flex items-center gap-2.5 sm:gap-3 group">
           <img
             src="/img/parivattanE.png"
             alt="Parivattan Mission Foundation"
@@ -256,7 +256,7 @@ export default function StudentPortalPage() {
 
         <div className="flex items-center gap-1.5 sm:gap-3 text-xs sm:text-sm font-semibold text-slate-700">
           <Link
-            to="/"
+            to="/home"
             className="hover:text-[#3b5bfd] transition px-2.5 sm:px-3 py-1.5 rounded-lg hover:bg-slate-100 flex items-center gap-1.5"
           >
             <Home size={14} />

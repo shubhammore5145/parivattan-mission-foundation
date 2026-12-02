@@ -752,7 +752,7 @@ export default function AdmissionsPage() {
           
           {/* Breadcrumb Navigation */}
           <div className="flex items-center gap-2 text-xs font-semibold text-[#65706a] mb-6">
-            <Link to="/" className="hover:text-[#b5623b]">Home</Link>
+            <Link to="/home" className="hover:text-[#b5623b]">Home</Link>
             <span>/</span>
             <Link to="/courses" className="hover:text-[#b5623b]">Courses</Link>
             <span>/</span>
