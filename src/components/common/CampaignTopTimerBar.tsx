@@ -23,7 +23,7 @@ export const CampaignTopTimerBar: React.FC<CampaignTopTimerBarProps> = ({
 
   return (
     <div className="w-full bg-gradient-to-r from-[#030a1c] via-[#091c42] to-[#030a1c] border-b border-amber-500/35 text-white px-2.5 sm:px-4 py-1.5 shadow-sm">
-      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 text-[11px] sm:text-xs">
         {/* Left: Coming Soon Pill + Title */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
           <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 px-2 py-0.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-stone-950 shadow-xs shrink-0">
@@ -34,7 +34,7 @@ export const CampaignTopTimerBar: React.FC<CampaignTopTimerBarProps> = ({
           <span className="font-semibold text-amber-100 truncate hidden md:inline">
             {CAMPAIGN_CONFIG.title} ({CAMPAIGN_CONFIG.launchDateDisplay})
           </span>
-          <span className="font-semibold text-amber-100 truncate md:hidden">
+          <span className="font-semibold text-amber-100 truncate hidden sm:inline md:hidden">
             Campaign • {CAMPAIGN_CONFIG.launchDateDisplay}
           </span>
         </div>

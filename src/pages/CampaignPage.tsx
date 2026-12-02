@@ -181,9 +181,9 @@ export const CampaignPage: React.FC = () => {
                       <Link
                         key={page.to}
                         to={page.to}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-[#061432]/85 hover:bg-amber-500 hover:text-stone-950 hover:border-amber-400 px-3.5 py-2 text-xs font-bold text-stone-200 transition-all"
+                        className="group inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-[#061432]/85 hover:bg-amber-500 hover:text-stone-950 hover:border-amber-400 px-3.5 py-2 text-xs font-bold text-stone-200 transition-all"
                       >
-                        <Icon size={13} className="text-amber-400" />
+                        <Icon size={13} className="text-amber-400 group-hover:text-stone-950 transition-colors" />
                         <span>{page.label}</span>
                       </Link>
                     );

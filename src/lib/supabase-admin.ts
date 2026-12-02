@@ -243,6 +243,9 @@ export const createAdmission = async (
         result.error ||
         "Request limit exceeded. Please wait a moment.";
       console.warn("[RateLimit] Mongo admission API rate limited, proceeding to Supabase fallback:", errorMsg);
+    } else {
+      const errText = await res.text().catch(() => "");
+      console.warn(`[MongoDB Atlas] Admissions POST returned HTTP ${res.status}:`, errText.slice(0, 200));
     }
   } catch (mongoErr: any) {
     console.warn("[MongoDB Atlas] Notice saving to MongoDB admissions API, will use Supabase fallback:", mongoErr);

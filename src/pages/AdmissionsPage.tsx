@@ -66,6 +66,7 @@ import {
 } from "@/lib/student-auth";
 import { StudentUser } from "@/types/student";
 import { printElement } from "@/lib/printUtils";
+import { processDocumentFile } from "@/lib/fileUploadHelper";
 
 interface FileUploadData {
   file: File | null;
@@ -81,12 +82,6 @@ const emptyUploadData: FileUploadData = {
   size: "",
   dataUrl: "",
   type: "",
-};
-
-const formatSize = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
 export default function AdmissionsPage() {
@@ -304,35 +299,27 @@ export default function AdmissionsPage() {
   const platformFee = formLevel.platformFee ?? 100;
   const totalAmount = courseFee + securityDeposit + platformFee;
 
-  // File Upload Helper
-  const handleFileChange = (
+  // File Upload Helper (auto-compresses large smartphone camera images cleanly)
+  const handleFileChange = async (
     e: ChangeEvent<HTMLInputElement>,
     setter: (d: FileUploadData) => void,
     label: string
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    if (file.size > 1 * 1024 * 1024) {
-      toast.error(`${label} size must be less than 1MB.`);
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
+    try {
+      const processed = await processDocumentFile(file, label);
       setter({
         file,
-        name: file.name,
-        size: formatSize(file.size),
-        dataUrl: reader.result as string,
-        type: file.type,
+        name: processed.name,
+        size: processed.size,
+        dataUrl: processed.dataUrl,
+        type: processed.type,
       });
-      toast.success(`${label} uploaded successfully!`);
-    };
-    reader.onerror = () => {
-      toast.error(`Failed to read ${label}. Please try again.`);
-    };
-    reader.readAsDataURL(file);
+      toast.success(`${label} uploaded (${processed.size})!`);
+    } catch (err: any) {
+      toast.error(err?.message || `Failed to read ${label}. Please try again.`);
+    }
   };
 
   // Main Admission Submission Handler
