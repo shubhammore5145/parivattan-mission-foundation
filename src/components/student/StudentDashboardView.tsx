@@ -12,6 +12,7 @@ import {
   Plus,
   LogOut,
   CheckCircle2,
+  Edit2,
   Building2,
   ExternalLink,
   BookOpen,
@@ -49,7 +50,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { StudentUser, StudentAdmissionRecord } from "@/types/student";
 import { COURSES_DATA } from "@/data/coursesData";
-import { logoutStudent } from "@/lib/student-auth";
+import { logoutStudent, updateRegisteredStudent } from "@/lib/student-auth";
 import { printElement } from "@/lib/printUtils";
 import { UnderConstructionView } from "@/components/common/UnderConstructionView";
 import {
@@ -73,8 +74,47 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
   onLogout,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<
-    "home" | "courses" | "idcard" | "receipts" | "schedule" | "notifications"
+    "home" | "courses" | "idcard" | "receipts" | "schedule" | "notifications" | "profile"
   >("home");
+
+  // Automatic robust phone resolution: from student profile or fallback to course applications
+  const resolvedInitialPhone =
+    student.phone?.trim() ||
+    applications.find((a) => a.studentPhone?.trim())?.studentPhone?.trim() ||
+    "";
+  const [currentPhone, setCurrentPhone] = useState<string>(resolvedInitialPhone);
+  const [isEditingPhone, setIsEditingPhone] = useState(false);
+  const [phoneInput, setPhoneInput] = useState(resolvedInitialPhone);
+  const [isSavingPhone, setIsSavingPhone] = useState(false);
+
+  // Auto-sync missing phone from application record to student profile in cloud & local
+  useEffect(() => {
+    if (!student.phone && resolvedInitialPhone) {
+      student.phone = resolvedInitialPhone;
+      updateRegisteredStudent({ ...student, phone: resolvedInitialPhone }).catch(() => {});
+    }
+  }, [student, resolvedInitialPhone]);
+
+  const handleSavePhone = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const clean = phoneInput.trim().replace(/\D/g, "");
+    if (!clean || clean.length < 10) {
+      toast.error("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    setIsSavingPhone(true);
+    try {
+      await updateRegisteredStudent({ ...student, phone: clean });
+      student.phone = clean;
+      setCurrentPhone(clean);
+      setIsEditingPhone(false);
+      toast.success("Mobile number updated successfully!");
+    } catch {
+      toast.error("Could not update mobile number. Please try again.");
+    } finally {
+      setIsSavingPhone(false);
+    }
+  };
   const [copiedPrn, setCopiedPrn] = useState(false);
   const [expandedSyllabusId, setExpandedSyllabusId] = useState<string | null>(null);
   const [previewPdf, setPreviewPdf] = useState<{ url: string; title: string; subtitle?: string } | null>(null);
@@ -431,18 +471,29 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
               <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500" />
             </button>
 
-            <div className="flex items-center gap-2 pl-1 pr-2.5 py-1 bg-white border border-slate-200 rounded-full shadow-xs">
-              <div className="w-8 h-8 rounded-full bg-[#0b63e5] text-white font-bold flex items-center justify-center text-xs overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setActiveSubTab("profile")}
+              className="flex items-center gap-2 pl-1 pr-3 py-1 bg-white hover:bg-slate-50 border border-slate-200 rounded-full shadow-xs cursor-pointer transition text-left"
+              title="View & Edit Student Account"
+            >
+              <div className="w-8 h-8 rounded-full bg-[#0b63e5] text-white font-bold flex items-center justify-center text-xs overflow-hidden shrink-0">
                 {student.avatar ? (
                   <img src={student.avatar} alt={student.name} className="w-full h-full object-cover" />
                 ) : (
                   student.name.charAt(0).toUpperCase()
                 )}
               </div>
-              <span className="text-xs font-bold text-slate-700 hidden md:inline-block max-w-[110px] truncate">
-                {student.name}
-              </span>
-            </div>
+              <div className="hidden md:flex flex-col text-left leading-tight pr-1">
+                <span className="text-xs font-bold text-slate-800 max-w-[120px] truncate">
+                  {student.name}
+                </span>
+                <span className="text-[10px] font-mono font-semibold text-slate-500 flex items-center gap-1">
+                  <Phone size={9} className="text-[#0b63e5]" />
+                  <span>{currentPhone || student.prn}</span>
+                </span>
+              </div>
+            </button>
 
             {/* Prominent High-Visibility Log Out Button */}
             <button
@@ -465,6 +516,7 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
         <div className="hidden md:flex items-center gap-2 pb-2 border-b border-slate-200 overflow-x-auto no-scrollbar scroll-smooth flex-nowrap md:flex-wrap -mx-1 px-1 sm:mx-0 sm:px-0">
           {[
             { id: "home", label: "Dashboard Overview", icon: Home },
+            { id: "profile", label: "My Account & Profile", icon: User },
             { id: "courses", label: "My Courses & Syllabus", icon: BookOpen, count: applications.length },
             { id: "schedule", label: "Class Timetable", icon: Clock },
             { id: "idcard", label: "Digital Student ID Card", icon: QrCode },
@@ -515,15 +567,56 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
             {/* HERO CARD: "Your Profile" */}
             <div className="rounded-3xl bg-white border border-slate-100 p-6 sm:p-8 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
               <div className="space-y-4 max-w-lg z-10 text-center md:text-left">
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-800 tracking-tight font-sans">
-                  Your Profile
-                </h2>
+                <div className="flex items-center justify-center md:justify-start gap-2">
+                  <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-800 tracking-tight font-sans">
+                    Your Profile
+                  </h2>
+                  <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                    Active Student
+                  </span>
+                </div>
                 <p className="text-slate-600 text-sm sm:text-base leading-relaxed font-sans">
                   <span className="font-bold text-slate-900">Hi {student.name}</span>, You have completed{" "}
                   <span className="font-bold text-[#0b63e5]">70%</span> of your academic milestones. Keep learning with Parivattan Mission Foundation!
                 </p>
 
-                <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-1">
+                {/* Prominent Student Account Contact Details */}
+                <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 pt-0.5">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50/90 border border-blue-200 text-blue-950 text-xs font-semibold shadow-2xs">
+                    <Phone size={13} className="text-[#0b63e5] shrink-0" />
+                    <span className="text-slate-500 font-medium">Mobile:</span>
+                    <strong className="font-mono text-slate-900 tracking-wide">
+                      {currentPhone || "Not set"}
+                    </strong>
+                  </div>
+
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold shadow-2xs">
+                    <Mail size={13} className="text-slate-500 shrink-0" />
+                    <span className="text-slate-500 font-medium">Email:</span>
+                    <strong className="text-slate-900 truncate max-w-[190px]">
+                      {student.email}
+                    </strong>
+                  </div>
+
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs font-semibold shadow-2xs">
+                    <ShieldCheck size={13} className="text-amber-600 shrink-0" />
+                    <span className="text-slate-500 font-medium">PRN:</span>
+                    <strong className="font-mono text-amber-800">
+                      {student.prn}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubTab("profile")}
+                    className="rounded-full bg-blue-50 hover:bg-blue-100 text-[#0b63e5] font-bold px-4 py-2.5 text-xs sm:text-sm border border-blue-200 transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                  >
+                    <User size={15} />
+                    <span>Manage Account</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={handleCopyPrn}
@@ -1028,7 +1121,7 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
                 </div>
 
                 <div className="text-[11px] text-[#525f59] pt-1">
-                  <span>Mobile: <strong>{student.phone}</strong></span>
+                  <span>Mobile: <strong>{currentPhone || "—"}</strong></span>
                 </div>
               </div>
             </div>
@@ -1482,6 +1575,305 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
           </div>
         </div>
       )}
+      {/* ================= TAB 6: MY ACCOUNT & PROFILE (Visible ONLY when activeSubTab === 'profile') ================= */}
+      {activeSubTab === "profile" && (
+        <div className="space-y-6 animate-fade-in">
+          {/* Header Title Banner */}
+          <div className="rounded-3xl bg-gradient-to-r from-[#0b63e5] via-[#084db8] to-[#043382] text-white p-6 sm:p-8 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
+            <div className="space-y-2 text-center md:text-left z-10">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-amber-300 text-xs font-bold uppercase tracking-wider backdrop-blur-xs">
+                <ShieldCheck size={14} /> Official PMF Student Account
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight font-sans">
+                My Account & Profile
+              </h2>
+              <p className="text-white/80 text-xs sm:text-sm max-w-xl font-sans">
+                Manage your verified student credentials, registered mobile phone number, official PRN, and active academic enrollments.
+              </p>
+            </div>
+
+            <div className="shrink-0 z-10 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleCopyPrn}
+                className="rounded-full bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold px-5 py-2.5 text-xs sm:text-sm shadow-sm transition flex items-center gap-2 cursor-pointer"
+              >
+                {copiedPrn ? (
+                  <>
+                    <Check size={15} className="text-emerald-900" />
+                    <span>PRN Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={15} />
+                    <span>Copy PRN: {student.prn}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Main Account Details Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Left Column: Profile Card */}
+            <div className="lg:col-span-1 rounded-3xl bg-white border border-slate-200/90 p-6 shadow-xs flex flex-col items-center text-center space-y-4">
+              <div className="relative">
+                <div className="w-24 h-24 rounded-3xl bg-[#0b63e5] text-white text-3xl font-bold flex items-center justify-center shadow-md overflow-hidden border-4 border-slate-50">
+                  {student.avatar ? (
+                    <img src={student.avatar} alt={student.name} className="w-full h-full object-cover" />
+                  ) : (
+                    student.name.charAt(0).toUpperCase()
+                  )}
+                </div>
+                <span className="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center text-white" title="Verified Account">
+                  <Check size={11} strokeWidth={3} />
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                <h3 className="font-extrabold text-lg text-slate-900">{student.name}</h3>
+                <p className="text-xs font-mono font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full inline-block">
+                  PRN: {student.prn}
+                </p>
+              </div>
+
+              <div className="w-full pt-3 border-t border-slate-100 text-left space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 font-medium">Account Status</span>
+                  <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 flex items-center gap-1">
+                    <CheckCircle2 size={12} /> Active Student
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 font-medium">Institution</span>
+                  <span className="font-semibold text-slate-800">Parivattan Foundation</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 font-medium">Registered Since</span>
+                  <span className="font-medium text-slate-700">
+                    {new Date(student.registeredAt || Date.now()).toLocaleDateString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </span>
+                </div>
+              </div>
+
+              <div className="w-full pt-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab("idcard")}
+                  className="w-full py-2.5 rounded-2xl bg-slate-50 hover:bg-slate-100 text-[#0b63e5] border border-slate-200 font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <QrCode size={15} />
+                  <span>View Digital ID Card</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Right Column: Contact Credentials & Phone Number Editor */}
+            <div className="lg:col-span-2 space-y-6">
+              {/* Contact Information Card */}
+              <div className="rounded-3xl bg-white border border-slate-200/90 p-6 shadow-xs space-y-5">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#0b63e5] flex items-center justify-center">
+                      <Phone size={18} />
+                    </div>
+                    <div>
+                      <h4 className="font-extrabold text-slate-900 text-sm">Contact & Communication Details</h4>
+                      <p className="text-[11px] text-slate-500">Official student phone number & email address</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Registered Phone Field - PROMINENT */}
+                <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-white text-[#0b63e5] flex items-center justify-center shadow-2xs border border-blue-200 shrink-0 mt-0.5">
+                      <Phone size={20} />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-blue-900">
+                          Registered Mobile Phone Number
+                        </span>
+                        <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.2 rounded">
+                          Verified
+                        </span>
+                      </div>
+                      <div className="font-mono font-black text-lg text-slate-900 mt-0.5">
+                        {currentPhone ? (
+                          <span>+91 {currentPhone}</span>
+                        ) : (
+                          <span className="text-rose-500 font-sans text-sm font-semibold">No phone number attached</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-0.5">
+                        Used for admissions, batch timings, exam notifications, and official WhatsApp updates.
+                      </p>
+                    </div>
+                  </div>
+
+                  {!isEditingPhone ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhoneInput(currentPhone);
+                        setIsEditingPhone(true);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-white hover:bg-blue-50 text-[#0b63e5] border border-blue-200 font-bold text-xs transition flex items-center gap-1.5 shadow-2xs shrink-0 self-start sm:self-auto cursor-pointer"
+                    >
+                      <Edit2 size={13} />
+                      <span>{currentPhone ? "Change Number" : "+ Add Phone Number"}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingPhone(false)}
+                      className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold shrink-0 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+
+                {/* Inline Phone Edit Form */}
+                {isEditingPhone && (
+                  <form
+                    onSubmit={handleSavePhone}
+                    className="p-4 rounded-2xl bg-white border-2 border-[#0b63e5]/30 shadow-xs space-y-3 animate-fade-in"
+                  >
+                    <label className="block text-xs font-bold text-slate-700">
+                      Enter 10-Digit Mobile / WhatsApp Number:
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <span className="px-3 py-2 bg-slate-100 border border-slate-300 rounded-xl text-xs font-bold text-slate-700">
+                        +91
+                      </span>
+                      <input
+                        type="tel"
+                        maxLength={10}
+                        value={phoneInput}
+                        onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, ""))}
+                        placeholder="e.g. 9876543210"
+                        className="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-sm font-mono font-bold text-slate-900 focus:outline-none focus:border-[#0b63e5] focus:ring-2 focus:ring-[#0b63e5]/20"
+                        autoFocus
+                      />
+                      <button
+                        type="submit"
+                        disabled={isSavingPhone}
+                        className="px-5 py-2 rounded-xl bg-[#0b63e5] hover:bg-blue-700 text-white font-bold text-xs transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-xs"
+                      >
+                        {isSavingPhone ? "Saving..." : "Save Number"}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      This mobile number will be updated across your student account, ID card, and cloud database.
+                    </p>
+                  </form>
+                )}
+
+                {/* Other Credentials */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                  {/* Email */}
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                      <Mail size={12} className="text-[#0b63e5]" /> Registered Email
+                    </span>
+                    <p className="text-xs font-bold text-slate-900 truncate">{student.email}</p>
+                  </div>
+
+                  {/* PRN */}
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                      <ShieldCheck size={12} className="text-amber-600" /> Permanent PRN
+                    </span>
+                    <p className="text-xs font-mono font-extrabold text-amber-800">{student.prn}</p>
+                  </div>
+
+                  {/* City */}
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                      <MapPin size={12} className="text-rose-500" /> Location / Center
+                    </span>
+                    <p className="text-xs font-bold text-slate-900">{student.city || "Pune"}, {student.state || "Maharashtra"}</p>
+                  </div>
+
+                  {/* Enrolled Courses Count */}
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                      <BookOpen size={12} className="text-emerald-600" /> Enrolled Courses
+                    </span>
+                    <p className="text-xs font-bold text-slate-900">{applications.length} Course Application(s)</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Enrolled Courses Summary in Profile */}
+              <div className="rounded-3xl bg-white border border-slate-200/90 p-6 shadow-xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-extrabold text-sm text-slate-900">Enrolled Courses & Admission Slips</h4>
+                  <Link
+                    to={`/admissions?prn=${student.prn}`}
+                    className="text-xs font-bold text-[#0b63e5] hover:underline flex items-center gap-1"
+                  >
+                    <Plus size={13} />
+                    <span>Enroll New Course</span>
+                  </Link>
+                </div>
+
+                {applications.length > 0 ? (
+                  <div className="space-y-2">
+                    {applications.map((app, idx) => (
+                      <div
+                        key={app.id || idx}
+                        className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <span className="font-bold text-slate-900 block">{app.courseTitle}</span>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                            <span>App No: <strong className="font-mono text-slate-700">{app.applicationNo || app.id}</strong></span>
+                            <span>•</span>
+                            <span>Batch: {app.batchPreference || "Regular"}</span>
+                            {app.studentPhone && (
+                              <>
+                                <span>•</span>
+                                <span className="font-mono text-[#0b63e5]">Ph: {app.studentPhone}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onViewReceipt(app)}
+                            className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-[#0b63e5] border border-slate-200 font-bold text-xs flex items-center gap-1 cursor-pointer"
+                          >
+                            <Printer size={13} />
+                            <span>Receipt</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-6 text-slate-500 text-xs">
+                    <p>You haven't enrolled in any language or technology course yet.</p>
+                    <Link
+                      to={`/admissions?prn=${student.prn}`}
+                      className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0b63e5] text-white font-bold text-xs shadow-xs"
+                    >
+                      <Plus size={14} /> Browse & Enroll Now
+                    </Link>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       </main>
 
       {/* 3. RIGHT PANEL (White #ffffff, calendar + tasks + support) */}
@@ -1511,9 +1903,12 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
                   </div>
                   <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
                 </div>
-                <div className="truncate">
+                <div className="truncate min-w-0">
                   <p className="text-xs font-bold text-slate-800 truncate">{student.name}</p>
-                  <p className="text-[10px] text-emerald-600 font-semibold">Online</p>
+                  <p className="text-[11px] font-mono text-slate-600 flex items-center gap-1 truncate">
+                    <Phone size={10} className="text-[#0b63e5] shrink-0" />
+                    <span>{currentPhone || "No mobile added"}</span>
+                  </p>
                 </div>
               </div>
             </div>
@@ -1530,6 +1925,32 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
             >
               <LogOut size={13} className="text-rose-600 shrink-0" />
               <span>Log Out</span>
+            </button>
+          </div>
+
+          {/* Student Account Summary Card in Right Panel */}
+          <div className="bg-slate-50/90 border border-slate-200/80 rounded-2xl p-3.5 text-xs space-y-2">
+            <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/60">
+              <span className="text-[10px] uppercase font-bold text-slate-500">Registered Mobile</span>
+              <span className="font-mono font-bold text-slate-900 flex items-center gap-1">
+                <Phone size={11} className="text-[#0b63e5]" />
+                {currentPhone || "Not set"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/60">
+              <span className="text-[10px] uppercase font-bold text-slate-500">Student PRN</span>
+              <span className="font-mono font-bold text-amber-800">{student.prn}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase font-bold text-slate-500">Email</span>
+              <span className="font-medium text-slate-700 truncate max-w-[140px]">{student.email}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab("profile")}
+              className="w-full mt-1 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-[#0b63e5] border border-slate-200 font-bold text-[11px] transition text-center cursor-pointer shadow-2xs"
+            >
+              Manage Account & Phone
             </button>
           </div>
 
@@ -1804,8 +2225,15 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
                   <Layers size={19} />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-sm text-slate-900">Student Quick Access</h3>
-                  <p className="text-[11px] text-slate-500 font-mono">PRN: {student.prn}</p>
+                  <h3 className="font-extrabold text-sm text-slate-900">{student.name}</h3>
+                  <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
+                    <span className="font-mono">PRN: {student.prn}</span>
+                    {currentPhone && (
+                      <span className="font-mono font-bold text-[#0b63e5] flex items-center gap-1">
+                        <Phone size={10} /> {currentPhone}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
               <button
@@ -1819,6 +2247,26 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({
 
             {/* Quick Navigation Action Grid */}
             <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSubTab("profile");
+                  setQuickAccessDrawerOpen(false);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className={`p-3 rounded-2xl border text-left flex items-start gap-3 transition cursor-pointer ${
+                  activeSubTab === "profile"
+                    ? "bg-blue-50 border-[#0b63e5] text-[#0b63e5]"
+                    : "bg-slate-50 hover:bg-slate-100 border-slate-200/80 text-slate-700"
+                }`}
+              >
+                <User size={18} className="mt-0.5 shrink-0 text-[#0b63e5]" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold truncate">My Account</div>
+                  <div className="text-[10px] text-slate-500">Phone, email & details</div>
+                </div>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {

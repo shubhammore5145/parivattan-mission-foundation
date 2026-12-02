@@ -236,7 +236,7 @@ const Footer = () => {
           {/* Brand & Logo Section */}
           <div className="lg:col-span-4">
             <div className="mb-6">
-              <Link to="/" className="inline-flex items-center gap-3 bg-white/10 px-3 py-1.5 rounded-2xl mb-4 border border-white/10">
+              <Link to="/home" className="inline-flex items-center gap-3 bg-white/10 px-3 py-1.5 rounded-2xl mb-4 border border-white/10">
                 <img
                   className="h-10 w-auto object-contain rounded"
                   src="/img/parivattanE.png"

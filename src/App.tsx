@@ -20,6 +20,7 @@ import ContactPage from "./pages/ContactPage";
 import StudentPortalPage from "./pages/StudentPortalPage";
 import SchedulePage from "./pages/SchedulePage";
 import GalleryPage from "./pages/GalleryPage";
+import CampaignPage from "./pages/CampaignPage";
 import ScrollToTop from "@/components/common/ScrollToTop";
 import { FloatingWhatsAppButton } from "@/components/common/FloatingWhatsAppButton";
 
@@ -31,7 +32,8 @@ const App = () => (
       <BrowserRouter>
         <ScrollToTop />
         <Routes>
-          <Route path="/" element={<Index />} />
+          <Route path="/" element={<CampaignPage />} />
+          <Route path="/home" element={<Index />} />
           <Route path="/admissions" element={<AdmissionsPage />} />
           <Route path="/donate" element={<DonationCheckoutPage />} />
           <Route path="/courses" element={<CoursesPage />} />
@@ -74,7 +76,8 @@ const App = () => (
           <Route path="/team" element={<ContentPage />} />
           <Route path="/our-team" element={<ContentPage />} />
           <Route path="/initiatives" element={<ContentPage />} />
-          <Route path="/campaigns" element={<ContentPage />} />
+          <Route path="/campaign" element={<CampaignPage />} />
+          <Route path="/campaigns" element={<CampaignPage />} />
           <Route path="/story" element={<ContentPage />} />
           <Route path="/gallery" element={<GalleryPage />} />
           <Route path="/photo-gallery" element={<GalleryPage />} />

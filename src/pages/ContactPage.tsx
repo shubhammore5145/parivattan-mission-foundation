@@ -159,7 +159,7 @@ export default function ContactPage() {
             <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2 text-xs text-stone-500 mb-3">
-                  <Link to="/" className="hover:text-[#b5623b] transition">
+                  <Link to="/home" className="hover:text-[#b5623b] transition">
                     Home
                   </Link>
                   <ChevronRight size={13} className="text-stone-400" />
