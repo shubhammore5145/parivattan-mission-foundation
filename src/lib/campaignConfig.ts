@@ -11,10 +11,10 @@ export const CAMPAIGN_CONFIG = {
   badgeLabel: 'COMING SOON',
   title: 'Be Shahu, Build Ambedkar — Education Support Campaign',
   shortTitle: 'Education Support Campaign',
-  // Launch Target: 3 December 2026, 12:00 AM IST
-  launchDateIso: '2026-12-03T00:00:00+05:30',
-  launchDateDisplay: '3 Dec 2026',
-  goalAmount: 1000000, // ₹10,00,000
+  // Launch Target: 4 December 2026, 12:00 AM IST
+  launchDateIso: '2026-12-04T00:00:00+05:30',
+  launchDateDisplay: '4 Dec 2026',
+  goalAmount: 500000, // ₹5,00,000
 } as const;
 
 export function getCampaignTimeLeft(): CampaignTimeLeft {
