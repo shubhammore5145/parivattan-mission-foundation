@@ -5,7 +5,13 @@ import path from "path";
 // Load credentials from environment or .env file fallback
 export function getCredentials() {
   let user = process.env.GMAIL_USER || process.env.SMTP_USER || "parivattan@gmail.com";
-  let pass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || "dgcb doys ctbm uwst").replace(/\s+/g, "");
+  let pass = (
+    process.env.GMAIL_APP_PASSWORD ||
+    process.env.EMAIL_APP_PASSWORD ||
+    process.env.SMTP_PASS ||
+    process.env.SMTP_PASSWORD ||
+    "dgcb doys ctbm uwst"
+  ).replace(/\s+/g, "");
 
   try {
     const envPath = path.resolve(process.cwd(), ".env");
@@ -17,7 +23,14 @@ export function getCredentials() {
           const k = parts[0].trim();
           const v = parts.slice(1).join("=").trim();
           if (k === "GMAIL_USER" || k === "SMTP_USER") user = v;
-          if (k === "GMAIL_APP_PASSWORD" || k === "SMTP_PASS") pass = v.replace(/\s+/g, "");
+          if (
+            k === "GMAIL_APP_PASSWORD" ||
+            k === "EMAIL_APP_PASSWORD" ||
+            k === "SMTP_PASS" ||
+            k === "SMTP_PASSWORD"
+          ) {
+            pass = v.replace(/\s+/g, "");
+          }
         }
       });
     }
@@ -117,8 +130,8 @@ export function getDonationHtml(params) {
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 620px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.07);">
       <div style="background: linear-gradient(135deg, #24312d 0%, #15201d 100%); padding: 32px 24px; text-align: center; border-bottom: 4px solid #b5623b;">
-        <h1 style="color: #ffffff; margin: 0; font-size: 22px; font-weight: 800; letter-spacing: 0.5px;">PARIVATTAN MISSION FOUNDATION</h1>
-        <p style="color: #e5a37f; margin: 6px 0 0 0; font-size: 13px; font-weight: 500;">Registered Under Section 8 Company · NITI Aayog NGO Darpan</p>
+        <h1 style="color: #ffffff; margin: 0; font-size: 22px; font-weight: 800; letter-spacing: 0.5px;">परिवत्तन मिशन फाउंडेशन · PARIVATTAN MISSION FOUNDATION</h1>
+        <p style="color: #e5a37f; margin: 6px 0 0 0; font-size: 13px; font-weight: 500;">|| शिक्षणातून परिवर्तन, परिवर्तनातून समता ||</p>
       </div>
 
       <div style="padding: 32px 28px; color: #24312d;">
@@ -158,18 +171,18 @@ export function getDonationHtml(params) {
         </div>
 
         <div style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 16px; margin-bottom: 24px; font-size: 13px; color: #1e40af; line-height: 1.5;">
-          <strong>80G Income Tax Exemption:</strong>
-          <p style="margin: 4px 0 0 0;">Donations made to Parivattan Mission Foundation are eligible for tax deduction benefits under Section 80G of the Income Tax Act, 1961. Please preserve this receipt for your tax filings.</p>
+          <strong>Gratitude & Impact Note:</strong>
+          <p style="margin: 4px 0 0 0;">Every contribution goes directly toward rural student scholarships, CUET &amp; foreign language coaching, and laptop assistance under the Be Shahu, Build Ambedkar initiative.</p>
         </div>
 
         <p style="font-size: 13px; color: #64748b; line-height: 1.5; margin: 0;">
-          For inquiries or 80G certificate copies, contact us at <a href="mailto:contact@parivattan.org" style="color: #b5623b; text-decoration: none; font-weight: 600;">contact@parivattan.org</a> or +91 7820831901.
+          For any queries, contact us at <a href="mailto:contact@parivattan.org" style="color: #b5623b; text-decoration: none; font-weight: 600;">contact@parivattan.org</a> or +91 9226345875.
         </p>
       </div>
 
       <div style="background-color: #f1f5f9; padding: 18px 24px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0;">
-        <p style="margin: 0;">Parivattan Mission Foundation · Center for Education & Social Transformation</p>
-        <p style="margin: 4px 0 0 0; font-size: 11px;">Registered Section 8 Non-Profit Organization · NITI Aayog NGO Darpan</p>
+        <p style="margin: 0;">परिवत्तन मिशन फाउंडेशन · Parivattan Mission Foundation</p>
+        <p style="margin: 4px 0 0 0; font-size: 11px;">Center for Education &amp; Social Transformation · Tuljapur, Maharashtra</p>
       </div>
     </div>
   `;

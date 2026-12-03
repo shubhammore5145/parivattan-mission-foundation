@@ -35,6 +35,11 @@ import {
 } from "@/lib/razorpay";
 import { createDonation } from "@/lib/supabase-admin";
 import { sendDonationReceiptEmail } from "@/lib/notificationEmailService";
+import {
+  triggerDonationCelebration,
+  DonationCelebrationBanner,
+} from "@/components/common/DonationCelebration";
+import { useLanguage } from "@/context/LanguageContext";
 import { toast } from "sonner";
 
 interface UpcomingCause {
@@ -89,6 +94,8 @@ interface DonationReceiptData {
 }
 
 export default function DonationCheckoutPage() {
+  const { lang } = useLanguage();
+  const isMr = lang === "mr";
   const [searchParams] = useSearchParams();
 
   const [selectedCause, setSelectedCause] = useState<string>("general");
@@ -103,6 +110,7 @@ export default function DonationCheckoutPage() {
   const [panNumber, setPanNumber] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [receipt, setReceipt] = useState<DonationReceiptData | null>(null);
+  const [receiptEmailStatus, setReceiptEmailStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
 
   useEffect(() => {
     const freq = searchParams.get("frequency") || searchParams.get("type");
@@ -148,24 +156,40 @@ export default function DonationCheckoutPage() {
 
   const handlePayment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     if (!activeAmount || activeAmount < 10) {
       toast.error("Please enter a valid donation amount (minimum ₹10).");
       return;
     }
+    if (activeAmount > 500000) {
+      toast.error("Single contribution cannot exceed ₹5,00,000.");
+      return;
+    }
 
-    if (!fullName.trim()) {
+    if (!fullName.trim() || fullName.trim().length < 2) {
       toast.error("Please enter your full name.");
       return;
     }
 
-    if (!phone.trim() || phone.trim().length < 10) {
-      toast.error("Please enter a valid 10-digit mobile number.");
+    let cleanPhone = phone.replace(/\D/g, "");
+    if (cleanPhone.length === 12 && cleanPhone.startsWith("91")) {
+      cleanPhone = cleanPhone.slice(2);
+    } else if (cleanPhone.length === 11 && cleanPhone.startsWith("0")) {
+      cleanPhone = cleanPhone.slice(1);
+    }
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      toast.error("Please enter a valid 10-digit Indian mobile number.");
       return;
     }
 
-    if (isMonthly && !email.trim()) {
+    const cleanEmail = email.trim();
+    if (isMonthly && !cleanEmail) {
       toast.error("Email address is required for monthly auto-donations to receive receipts.");
+      return;
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      toast.error("Please enter a valid email address.");
       return;
     }
 
@@ -181,8 +205,8 @@ export default function DonationCheckoutPage() {
         recurring: isMonthly,
         prefill: {
           name: fullName.trim(),
-          email: email.trim() || undefined,
-          contact: phone.trim(),
+          email: cleanEmail || undefined,
+          contact: cleanPhone,
         },
         notes: {
           cause: currentCauseObj.name,
@@ -197,31 +221,31 @@ export default function DonationCheckoutPage() {
             response.razorpay_subscription_id ||
             `PAY_${Date.now()}`;
 
-          // Save donation record
-          try {
-            await createDonation({
-              amount: activeAmount,
-              currency: "INR",
-              payment_id: payId,
-              order_id: response.razorpay_order_id || receiptNo,
-              service_id: selectedCause,
-              service_name: `${currentCauseObj.name}${isMonthly ? " (Monthly)" : ""}`,
-              donor_name: fullName.trim(),
-              donor_email: email.trim(),
-              donor_phone: phone.trim(),
-              status: "completed",
-            });
-          } catch (err) {
+          // Save donation record (MongoDB + Supabase + local)
+          createDonation({
+            amount: activeAmount,
+            currency: "INR",
+            payment_id: payId,
+            order_id: response.razorpay_order_id || receiptNo,
+            service_id: selectedCause,
+            service_name: `${currentCauseObj.name}${isMonthly ? " (Monthly)" : ""}`,
+            donor_name: fullName.trim(),
+            donor_email: cleanEmail,
+            donor_phone: cleanPhone,
+            donation_type: "online",
+            payment_mode: isMonthly ? "Razorpay Auto-Pay" : "Razorpay",
+            status: "completed",
+          }).catch((err) => {
             console.warn("Could not save donation record to database:", err);
-          }
+          });
 
           setReceipt({
             receiptNo,
             paymentId: payId,
             amount: activeAmount,
             donorName: fullName.trim(),
-            donorEmail: email.trim(),
-            donorPhone: phone.trim(),
+            donorEmail: cleanEmail,
+            donorPhone: cleanPhone,
             cause: `${currentCauseObj.name} - ${currentCauseObj.marathi}`,
             date: new Date().toLocaleString("en-IN", {
               dateStyle: "medium",
@@ -230,17 +254,27 @@ export default function DonationCheckoutPage() {
             isMonthly,
           });
 
+          // Launch multi-stage celebration animation!
+          triggerDonationCelebration();
+
           // Automatically send official donation receipt and confirmation email
-          sendDonationReceiptEmail({
-            donorName: fullName.trim(),
-            donorEmail: email.trim(),
-            amount: activeAmount,
-            cause: `${currentCauseObj.name} (${currentCauseObj.marathi})${isMonthly ? " (Monthly Auto-Donation)" : ""}`,
-            paymentId: payId,
-            receiptNo,
-            donorPhone: phone.trim(),
-            pan: panNumber.trim() || undefined,
-          });
+          if (email.trim() && email.trim().includes("@")) {
+            setReceiptEmailStatus("sending");
+            sendDonationReceiptEmail({
+              donorName: fullName.trim(),
+              donorEmail: email.trim(),
+              amount: activeAmount,
+              cause: `${currentCauseObj.name} (${currentCauseObj.marathi})${isMonthly ? " (Monthly Auto-Donation)" : ""}`,
+              paymentId: payId,
+              receiptNo,
+              donorPhone: phone.trim(),
+              pan: panNumber.trim() || undefined,
+            })
+              .then((r) => setReceiptEmailStatus(r?.success ? "sent" : "error"))
+              .catch(() => setReceiptEmailStatus("error"));
+          } else {
+            setReceiptEmailStatus("idle");
+          }
 
           setIsSubmitting(false);
           toast.success(
@@ -298,23 +332,36 @@ export default function DonationCheckoutPage() {
                 {/* Support Education Badge */}
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-[#e7eee8] px-3.5 py-1.5 text-xs font-semibold text-[#274536] border border-[#d4ded5] mb-5">
                   <Sparkles size={13} className="text-[#274536]" />
-                  <span>Support Education</span>
+                  <span>{isMr ? "शिक्षणाला पाठबळ द्या" : "Support Education"}</span>
                 </div>
 
                 <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold tracking-tight text-[#1b2b25] leading-[1.12]">
-                  Power a Learner's <br />
-                  <span className="text-[#b5623b]">Future Today.</span>
+                  {isMr ? (
+                    <>
+                      विद्यार्थ्यांचे <br />
+                      <span className="text-[#b5623b]">भविष्य उज्ज्वल करा.</span>
+                    </>
+                  ) : (
+                    <>
+                      Power a Learner&apos;s <br />
+                      <span className="text-[#b5623b]">Future Today.</span>
+                    </>
+                  )}
                 </h1>
 
                 {/* Subheading with Terracotta Left Accent */}
                 <div className="mt-4 border-l-[3px] border-[#b5623b] pl-3.5 py-0.5">
                   <p className="font-serif text-lg sm:text-xl font-bold text-[#1b2b25]">
-                    Transforming Lives Through Education & Skills.
+                    {isMr
+                      ? "शिक्षणातून परिवर्तन, परिवर्तनातून सशक्तीकरण."
+                      : "Transforming Lives Through Education & Skills."}
                   </p>
                 </div>
 
                 <p className="mt-3.5 text-xs sm:text-sm text-[#5a6760] leading-relaxed max-w-xl">
-                  Your contribution helps rural youth in Maharashtra get language coaching, coding literacy and university access.
+                  {isMr
+                    ? "तुमच्या योगदानामुळे ग्रामीण भागातील विद्यार्थ्यांना परदेशी भाषा, तंत्रज्ञान आणि उच्च शिक्षणाची संधी मिळते."
+                    : "Your contribution helps rural youth in Maharashtra get language coaching, coding literacy and university access."}
                 </p>
               </div>
 
@@ -349,20 +396,35 @@ export default function DonationCheckoutPage() {
 
           {/* If Receipt is Generated */}
           {receipt ? (
-            <div className="rounded-3xl border-2 border-emerald-500/30 bg-white p-8 md:p-12 shadow-xl mb-12">
+            <div className="rounded-3xl border-2 border-emerald-500/30 bg-white p-8 md:p-12 shadow-xl mb-12 animate-in zoom-in-95 fade-in duration-500">
               <div className="mx-auto max-w-2xl text-center">
-                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-                  <CheckCircle2 size={36} />
-                </div>
-                <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-                  Payment Confirmed • {receipt.isMonthly ? "Monthly Auto-Donation Active" : "Donation Successful"}
-                </span>
-                <h2 className="mt-2 text-3xl font-serif text-[#24312d]">
-                  Thank You, {receipt.donorName}!
-                </h2>
-                <p className="mt-2 text-sm text-[#65706a]">
-                  Your contribution of <strong className="text-[#24312d]">₹{receipt.amount.toLocaleString("en-IN")}{receipt.isMonthly ? "/month" : ""}</strong> has been received with gratitude by Parivattan Mission Foundation.
-                </p>
+                <DonationCelebrationBanner
+                  variant="light"
+                  donorName={receipt.donorName}
+                  amount={receipt.amount}
+                  donorEmail={receipt.donorEmail}
+                  emailStatus={receiptEmailStatus}
+                  subtitle={
+                    receipt.isMonthly
+                      ? "Monthly Auto-Donation Active • Official 80G Receipt"
+                      : "Payment Confirmed • Official 80G Donation Receipt"
+                  }
+                  onResendEmail={() => {
+                    if (!receipt.donorEmail) return;
+                    setReceiptEmailStatus("sending");
+                    sendDonationReceiptEmail({
+                      donorName: receipt.donorName,
+                      donorEmail: receipt.donorEmail,
+                      amount: receipt.amount,
+                      cause: receipt.cause,
+                      paymentId: receipt.paymentId,
+                      receiptNo: receipt.receiptNo,
+                      donorPhone: receipt.donorPhone,
+                    })
+                      .then((r) => setReceiptEmailStatus(r?.success ? "sent" : "error"))
+                      .catch(() => setReceiptEmailStatus("error"));
+                  }}
+                />
 
                 {/* Printable Receipt Card */}
                 <div className="mt-8 rounded-2xl border border-stone-200 bg-[#fbfaf7] p-6 text-left shadow-sm">
@@ -470,7 +532,7 @@ export default function DonationCheckoutPage() {
                             : "border-[#e8e4da] bg-[#fbfaf7] text-slate-600 hover:border-[#b5623b]/40"
                         }`}
                       >
-                        One-Time
+                        {isMr ? "एकवेळ देणगी (One-Time)" : "One-Time"}
                       </button>
 
                       <button
@@ -489,7 +551,7 @@ export default function DonationCheckoutPage() {
                             : "border-[#e8e4da] bg-[#fbfaf7] text-slate-600 hover:border-violet-400/40"
                         }`}
                       >
-                        Monthly Auto-Debit
+                        {isMr ? "मासिक (Monthly)" : "Monthly Auto-Debit"}
                       </button>
                     </div>
                   </div>
@@ -497,11 +559,21 @@ export default function DonationCheckoutPage() {
                   {/* Select Amount Header */}
                   <div>
                     <h2 className="text-2xl font-serif font-bold text-[#1b2b25]">
-                      {isMonthly ? "Select Monthly Plan" : "Select Amount"}
+                      {isMonthly
+                        ? isMr
+                          ? "मासिक योजना निवडा"
+                          : "Select Monthly Plan"
+                        : isMr
+                        ? "रक्कम निवडा"
+                        : "Select Amount"}
                     </h2>
                     <p className="mt-1 text-xs sm:text-sm text-[#65706a]">
                       {isMonthly
-                        ? "Choose a monthly contribution plan."
+                        ? isMr
+                          ? "मासिक देणगी रक्कम निवडा."
+                          : "Choose a monthly contribution plan."
+                        : isMr
+                        ? "विद्यार्थ्यांच्या शिक्षणासाठी रक्कम निवडा."
                         : "Choose an amount that helps create real change."}
                     </p>
 
@@ -559,10 +631,11 @@ export default function DonationCheckoutPage() {
                             </span>
                             <input
                               type="text"
+                              inputMode="numeric"
                               placeholder="Or enter custom amount"
                               value={customAmount}
                               onChange={handleCustomChange}
-                              className={`w-full rounded-xl border bg-[#fbfaf7] pl-9 pr-4 py-3 text-sm font-medium outline-none transition ${
+                              className={`w-full rounded-xl border bg-[#fbfaf7] pl-9 pr-4 py-3 text-base sm:text-sm font-medium outline-none transition ${
                                 isCustom
                                   ? "border-[#b5623b] ring-1 ring-[#b5623b] bg-white font-bold text-[#1b2b25]"
                                   : "border-[#e8e4da] text-[#1b2b25] placeholder:text-[#8b9690] focus:border-[#b5623b] focus:bg-white"
@@ -577,10 +650,12 @@ export default function DonationCheckoutPage() {
                   {/* Your Details Header */}
                   <div className="mt-8 pt-6 border-t border-[#f0ece2]">
                     <h2 className="text-2xl font-serif font-bold text-[#1b2b25]">
-                      Your Details
+                      {isMr ? "तुमची माहिती" : "Your Details"}
                     </h2>
                     <p className="mt-1 text-xs sm:text-sm text-[#65706a]">
-                      Enter your details to receive the donation receipt.
+                      {isMr
+                        ? "पावतीसाठी तुमचे नाव आणि मोबाईल नंबर टाका."
+                        : "Enter your details to receive the donation receipt."}
                     </p>
 
                     <div className="mt-5 space-y-3.5">
@@ -593,10 +668,11 @@ export default function DonationCheckoutPage() {
                         <input
                           type="text"
                           required
-                          placeholder="Full Name *"
+                          autoComplete="name"
+                          placeholder={isMr ? "पूर्ण नाव *" : "Full Name *"}
                           value={fullName}
                           onChange={(e) => setFullName(e.target.value)}
-                          className="w-full rounded-xl border border-[#e8e4da] bg-[#fbfaf7] pl-11 pr-4 py-3 text-sm text-[#1b2b25] placeholder:text-[#8b9690] outline-none transition focus:border-[#b5623b] focus:bg-white"
+                          className="w-full rounded-xl border border-[#e8e4da] bg-[#fbfaf7] pl-11 pr-4 py-3 text-base sm:text-sm text-[#1b2b25] placeholder:text-[#8b9690] outline-none transition focus:border-[#b5623b] focus:bg-white"
                         />
                       </div>
 
@@ -609,14 +685,19 @@ export default function DonationCheckoutPage() {
                           />
                           <input
                             type="tel"
+                            inputMode="numeric"
+                            autoComplete="tel"
                             required
-                            maxLength={10}
-                            placeholder="Mobile Number (10 digits) *"
+                            maxLength={13}
+                            placeholder={isMr ? "मोबाईल नंबर (10 अंकी) *" : "Mobile Number (10 digits) *"}
                             value={phone}
-                            onChange={(e) =>
-                              setPhone(e.target.value.replace(/\D/g, ""))
-                            }
-                            className="w-full rounded-xl border border-[#e8e4da] bg-[#fbfaf7] pl-11 pr-4 py-3 text-sm text-[#1b2b25] placeholder:text-[#8b9690] outline-none transition focus:border-[#b5623b] focus:bg-white"
+                            onChange={(e) => {
+                              let d = e.target.value.replace(/\D/g, "");
+                              if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+                              else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+                              setPhone(d.slice(0, 10));
+                            }}
+                            className="w-full rounded-xl border border-[#e8e4da] bg-[#fbfaf7] pl-11 pr-4 py-3 text-base sm:text-sm text-[#1b2b25] placeholder:text-[#8b9690] outline-none transition focus:border-[#b5623b] focus:bg-white"
                           />
                         </div>
 
@@ -627,15 +708,20 @@ export default function DonationCheckoutPage() {
                           />
                           <input
                             type="email"
+                            autoComplete="email"
                             required={isMonthly}
                             placeholder={
                               isMonthly
-                                ? "Email Address * (for receipt)"
-                                : "Email Address (for receipt)"
+                                ? isMr
+                                  ? "ईमेल आयडी * (पावतीसाठी)"
+                                  : "Email Address * (for receipt)"
+                                : isMr
+                                ? "ईमेल आयडी (ऐच्छिक)"
+                                : "Email Address (Optional)"
                             }
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            className="w-full rounded-xl border border-[#e8e4da] bg-[#fbfaf7] pl-11 pr-4 py-3 text-sm text-[#1b2b25] placeholder:text-[#8b9690] outline-none transition focus:border-[#b5623b] focus:bg-white"
+                            className="w-full rounded-xl border border-[#e8e4da] bg-[#fbfaf7] pl-11 pr-4 py-3 text-base sm:text-sm text-[#1b2b25] placeholder:text-[#8b9690] outline-none transition focus:border-[#b5623b] focus:bg-white"
                           />
                         </div>
                       </div>
@@ -654,7 +740,7 @@ export default function DonationCheckoutPage() {
                           onChange={(e) =>
                             setPanNumber(e.target.value.toUpperCase())
                           }
-                          className="w-full rounded-xl border border-[#e8e4da] bg-[#fbfaf7] pl-11 pr-4 py-3 text-sm uppercase tracking-wider text-[#1b2b25] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#8b9690] outline-none transition focus:border-[#b5623b] focus:bg-white"
+                          className="w-full rounded-xl border border-[#e8e4da] bg-[#fbfaf7] pl-11 pr-4 py-3 text-base sm:text-sm uppercase tracking-wider text-[#1b2b25] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#8b9690] outline-none transition focus:border-[#b5623b] focus:bg-white"
                         />
                       </div>
                     </div>

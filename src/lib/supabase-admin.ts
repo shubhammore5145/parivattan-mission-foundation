@@ -36,9 +36,45 @@ export interface Donation {
   donor_email: string;
   donor_phone: string;
   status: "pending" | "completed" | "failed";
+  donation_type?: "online" | "offline";
+  payment_mode?: string;
+  notes?: string;
   created_at: string;
   updated_at: string;
 }
+
+export const isOfflineDonation = (d: Partial<Donation> | null | undefined): boolean => {
+  if (!d) return false;
+  if (d.donation_type === "offline") return true;
+  if (d.donation_type === "online") return false;
+  const orderId = String(d.order_id || "").toUpperCase();
+  const paymentId = String(d.payment_id || "").toUpperCase();
+  const mode = String(d.payment_mode || "").toLowerCase();
+  return (
+    orderId.startsWith("OFFLINE") ||
+    paymentId.startsWith("OFFLINE") ||
+    mode === "cash" ||
+    mode === "upi" ||
+    mode === "bank transfer" ||
+    mode === "cheque" ||
+    mode.includes("offline")
+  );
+};
+
+export const getDonationPaymentModeLabel = (d: Partial<Donation> | null | undefined): string => {
+  if (!d) return "Razorpay";
+  if (d.payment_mode && d.payment_mode.trim()) {
+    return d.payment_mode.trim();
+  }
+  const orderId = String(d.order_id || "").toUpperCase();
+  const paymentId = String(d.payment_id || "").toUpperCase();
+  if (orderId.includes("CASH") || paymentId.includes("CASH")) return "Cash (Offline)";
+  if (orderId.includes("UPI") || paymentId.includes("UPI")) return "UPI (Offline)";
+  if (orderId.includes("BANK") || orderId.includes("NEFT") || paymentId.includes("BANK")) return "Bank Transfer (Offline)";
+  if (orderId.includes("CHEQUE") || paymentId.includes("CHEQUE")) return "Cheque (Offline)";
+  if (isOfflineDonation(d)) return "Offline";
+  return "Razorpay";
+};
 
 export interface Admission {
   id: string;
@@ -1016,55 +1052,158 @@ export const updateAdmission = async (
 };
 
 
-// Get all donations
-export const getAllDonations = async (): Promise<Donation[]> => {
-  const { data, error } = await supabase
-    .from("donations")
-    .select("*")
-    .order("created_at", { ascending: false });
+const DONATIONS_STORAGE_KEY = "parivattan_campaign_donations";
+const DELETED_DONATIONS_KEY = "parivattan_deleted_donation_ids";
 
-  if (error) throw error;
-  return data || [];
+const getDeletedDonationKeys = (): Set<string> => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DELETED_DONATIONS_KEY) || "[]");
+    return new Set(Array.isArray(raw) ? raw.map((x) => String(x)) : []);
+  } catch {
+    return new Set();
+  }
+};
+
+const markDonationDeletedLocally = (id: string, paymentId?: string) => {
+  try {
+    const set = getDeletedDonationKeys();
+    if (id) set.add(String(id));
+    if (paymentId) set.add(String(paymentId));
+    localStorage.setItem(DELETED_DONATIONS_KEY, JSON.stringify(Array.from(set).slice(-200)));
+  } catch {}
+};
+
+const normalizeDonationRecord = (raw: any): Donation => {
+  const orderId = String(raw?.order_id || "").trim();
+  const paymentId = String(raw?.payment_id || "").trim();
+  const offline = isOfflineDonation({ ...raw, order_id: orderId, payment_id: paymentId });
+
+  return {
+    id: String(raw?.id || generateUUID()),
+    amount: Number(raw?.amount) || 0,
+    currency: raw?.currency || "INR",
+    payment_id: paymentId,
+    order_id: orderId,
+    service_id: raw?.service_id || "",
+    service_name: raw?.service_name || "",
+    donor_name: String(raw?.donor_name || "").trim(),
+    donor_email: String(raw?.donor_email || "").trim(),
+    donor_phone: String(raw?.donor_phone || "").trim(),
+    status: (raw?.status as Donation["status"]) || "completed",
+    donation_type: offline ? "offline" : "online",
+    payment_mode: getDonationPaymentModeLabel({ ...raw, order_id: orderId, payment_id: paymentId }),
+    notes: raw?.notes || "",
+    created_at: raw?.created_at || new Date().toISOString(),
+    updated_at: raw?.updated_at || raw?.created_at || new Date().toISOString(),
+  };
+};
+
+const sanitizeDonationForSupabase = (d: Donation) => ({
+  id:
+    d.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(d.id)
+      ? d.id
+      : generateUUID(),
+  amount: Number(d.amount) || 0,
+  currency: d.currency || "INR",
+  payment_id: d.payment_id || "",
+  order_id: d.order_id || "",
+  service_id: d.service_id || null,
+  service_name: d.service_name || null,
+  donor_name: d.donor_name || "",
+  donor_email: d.donor_email || "",
+  donor_phone: d.donor_phone || "",
+  status: d.status || "completed",
+  created_at: d.created_at || new Date().toISOString(),
+  updated_at: d.updated_at || new Date().toISOString(),
+});
+
+// Get all donations (merges MongoDB Atlas + Supabase + localStorage cleanly)
+export const getAllDonations = async (): Promise<Donation[]> => {
+  const deletedKeys = getDeletedDonationKeys();
+  const mergedMap = new Map<string, Donation>();
+
+  const addBatch = (items: any[]) => {
+    if (!Array.isArray(items)) return;
+    for (const raw of items) {
+      if (!raw) continue;
+      const norm = normalizeDonationRecord(raw);
+      if (deletedKeys.has(norm.id) || (norm.payment_id && deletedKeys.has(norm.payment_id))) {
+        continue;
+      }
+      const dedupeKey = norm.payment_id ? norm.payment_id.toLowerCase() : norm.id;
+      const existing = mergedMap.get(dedupeKey);
+      if (!existing) {
+        mergedMap.set(dedupeKey, norm);
+      } else {
+        // Prefer record with richer metadata (payment_mode / notes / UUID)
+        mergedMap.set(dedupeKey, {
+          ...existing,
+          ...norm,
+          payment_mode: norm.payment_mode || existing.payment_mode,
+          notes: norm.notes || existing.notes,
+        });
+      }
+    }
+  };
+
+  // 1. Local cache first
+  try {
+    const localRaw = JSON.parse(localStorage.getItem(DONATIONS_STORAGE_KEY) || "[]");
+    addBatch(localRaw);
+  } catch {}
+
+  // 2. MongoDB Atlas + Supabase in parallel
+  const [mongoRes, supabaseRes] = await Promise.allSettled([
+    fetch("/api/donations").then(async (r) => (r.ok ? r.json() : null)),
+    supabase.from("donations").select("*").order("created_at", { ascending: false }),
+  ]);
+
+  if (mongoRes.status === "fulfilled" && mongoRes.value?.success && Array.isArray(mongoRes.value.data)) {
+    addBatch(mongoRes.value.data);
+  }
+
+  if (supabaseRes.status === "fulfilled" && !supabaseRes.value.error && Array.isArray(supabaseRes.value.data)) {
+    addBatch(supabaseRes.value.data);
+  }
+
+  const finalList = Array.from(mergedMap.values()).sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  );
+
+  try {
+    localStorage.setItem(DONATIONS_STORAGE_KEY, JSON.stringify(finalList));
+  } catch {}
+
+  return finalList;
 };
 
 // Get donations by status
 export const getDonationsByStatus = async (
   status: string
 ): Promise<Donation[]> => {
-  const { data, error } = await supabase
-    .from("donations")
-    .select("*")
-    .eq("status", status)
-    .order("created_at", { ascending: false });
-
-  if (error) throw error;
-  return data || [];
+  const all = await getAllDonations();
+  return all.filter((d) => d.status === status);
 };
 
-// Search donations by donor name or email
+// Search donations by donor name, phone, email, or payment ID
 export const searchDonations = async (query: string): Promise<Donation[]> => {
-  const { data, error } = await supabase
-    .from("donations")
-    .select("*")
-    .or(
-      `donor_name.ilike.%${query}%,donor_email.ilike.%${query}%,payment_id.ilike.%${query}%`
-    )
-    .order("created_at", { ascending: false });
-
-  if (error) throw error;
-  return data || [];
+  const all = await getAllDonations();
+  const q = query.trim().toLowerCase();
+  if (!q) return all;
+  return all.filter(
+    (d) =>
+      (d.donor_name || "").toLowerCase().includes(q) ||
+      (d.donor_email || "").toLowerCase().includes(q) ||
+      (d.donor_phone || "").toLowerCase().includes(q) ||
+      (d.payment_id || "").toLowerCase().includes(q) ||
+      (d.service_name || "").toLowerCase().includes(q)
+  );
 };
 
 // Get donation by ID
 export const getDonationById = async (id: string): Promise<Donation | null> => {
-  const { data, error } = await supabase
-    .from("donations")
-    .select("*")
-    .eq("id", id)
-    .single();
-
-  if (error) throw error;
-  return data;
+  const all = await getAllDonations();
+  return all.find((d) => d.id === id) || null;
 };
 
 // Update donation status
@@ -1072,83 +1211,188 @@ export const updateDonationStatus = async (
   id: string,
   status: "pending" | "completed" | "failed"
 ): Promise<Donation> => {
-  const { data, error } = await supabase
-    .from("donations")
-    .update({
-      status,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id)
-    .select()
-    .single();
-
-  if (error) throw error;
-  return data;
+  return updateDonation(id, { status });
 };
 
-// Create donation
-export const createDonation = async (
-  donationData: Omit<Donation, "id" | "created_at" | "updated_at">
+// Update full donation fields (MongoDB + Supabase + localStorage)
+export const updateDonation = async (
+  id: string,
+  updates: Partial<Donation>
 ): Promise<Donation> => {
-  const { data, error } = await supabase
-    .from("donations")
-    .insert([
-      {
-        ...donationData,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      },
-    ])
-    .select()
-    .single();
+  const nowIso = new Date().toISOString();
+  const cleanUpdates: Partial<Donation> = {
+    ...updates,
+    updated_at: nowIso,
+  };
 
-  if (error) throw error;
-  return data;
+  let updatedLocal: Donation | null = null;
+  try {
+    const existing = JSON.parse(localStorage.getItem(DONATIONS_STORAGE_KEY) || "[]");
+    if (Array.isArray(existing)) {
+      const next = existing.map((d: any) => {
+        if (d.id === id) {
+          updatedLocal = normalizeDonationRecord({ ...d, ...cleanUpdates, id });
+          return updatedLocal;
+        }
+        return d;
+      });
+      localStorage.setItem(DONATIONS_STORAGE_KEY, JSON.stringify(next));
+    }
+  } catch {}
+
+  const [, supabaseRes] = await Promise.allSettled([
+    fetch("/api/donations", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, ...cleanUpdates }),
+    }),
+    supabase
+      .from("donations")
+      .update({
+        ...(cleanUpdates.donor_name !== undefined ? { donor_name: cleanUpdates.donor_name } : {}),
+        ...(cleanUpdates.donor_email !== undefined ? { donor_email: cleanUpdates.donor_email } : {}),
+        ...(cleanUpdates.donor_phone !== undefined ? { donor_phone: cleanUpdates.donor_phone } : {}),
+        ...(cleanUpdates.amount !== undefined ? { amount: Number(cleanUpdates.amount) || 0 } : {}),
+        ...(cleanUpdates.service_name !== undefined ? { service_name: cleanUpdates.service_name } : {}),
+        ...(cleanUpdates.service_id !== undefined ? { service_id: cleanUpdates.service_id } : {}),
+        ...(cleanUpdates.payment_id !== undefined ? { payment_id: cleanUpdates.payment_id } : {}),
+        ...(cleanUpdates.order_id !== undefined ? { order_id: cleanUpdates.order_id } : {}),
+        ...(cleanUpdates.status !== undefined ? { status: cleanUpdates.status } : {}),
+        updated_at: nowIso,
+      })
+      .eq("id", id)
+      .select()
+      .single(),
+  ]);
+
+  try {
+    window.dispatchEvent(new Event("donations-updated"));
+  } catch {}
+
+  if (supabaseRes.status === "fulfilled" && !supabaseRes.value.error && supabaseRes.value.data) {
+    return normalizeDonationRecord({ ...supabaseRes.value.data, ...cleanUpdates });
+  }
+  return updatedLocal || normalizeDonationRecord({ id, ...cleanUpdates });
+};
+
+// Create donation (Online Razorpay OR Offline Cash/UPI/Bank/Cheque)
+export const createDonation = async (
+  donationData: Omit<Donation, "id" | "created_at" | "updated_at"> & {
+    id?: string;
+    created_at?: string;
+  }
+): Promise<Donation> => {
+  const nowIso = new Date().toISOString();
+  const newDonation = normalizeDonationRecord({
+    ...donationData,
+    id:
+      donationData.id &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(donationData.id)
+        ? donationData.id
+        : generateUUID(),
+    created_at: donationData.created_at || nowIso,
+    updated_at: nowIso,
+  });
+
+  // 1. Persist immediately to localStorage
+  try {
+    const existing = JSON.parse(localStorage.getItem(DONATIONS_STORAGE_KEY) || "[]");
+    const deduped = Array.isArray(existing)
+      ? existing.filter(
+          (x: any) => x.id !== newDonation.id && x.payment_id !== newDonation.payment_id
+        )
+      : [];
+    localStorage.setItem(DONATIONS_STORAGE_KEY, JSON.stringify([newDonation, ...deduped]));
+  } catch {}
+
+  // 2. Persist in MongoDB + Supabase in parallel
+  const [mongoRes, supabaseRes] = await Promise.allSettled([
+    fetch("/api/donations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(newDonation),
+    }).then(async (r) => (r.ok ? r.json() : null)),
+    supabase
+      .from("donations")
+      .upsert([sanitizeDonationForSupabase(newDonation)], { onConflict: "id" })
+      .select()
+      .single(),
+  ]);
+
+  try {
+    window.dispatchEvent(new Event("donations-updated"));
+  } catch {}
+
+  const mongoData =
+    mongoRes.status === "fulfilled" && mongoRes.value?.success ? mongoRes.value.data : null;
+  const supabaseData =
+    supabaseRes.status === "fulfilled" && !supabaseRes.value.error ? supabaseRes.value.data : null;
+
+  return normalizeDonationRecord({
+    ...newDonation,
+    ...(supabaseData || {}),
+    ...(mongoData || {}),
+  });
 };
 
 // Delete donation
-export const deleteDonation = async (id: string): Promise<void> => {
-  const { error } = await supabase.from("donations").delete().eq("id", id);
+export const deleteDonation = async (id: string, paymentId?: string): Promise<void> => {
+  markDonationDeletedLocally(id, paymentId);
 
-  if (error) throw error;
+  try {
+    const existing = JSON.parse(localStorage.getItem(DONATIONS_STORAGE_KEY) || "[]");
+    if (Array.isArray(existing)) {
+      const filtered = existing.filter(
+        (d: any) => d.id !== id && (!paymentId || d.payment_id !== paymentId)
+      );
+      localStorage.setItem(DONATIONS_STORAGE_KEY, JSON.stringify(filtered));
+    }
+  } catch {}
+
+  await Promise.allSettled([
+    fetch(`/api/donations?id=${encodeURIComponent(id)}${paymentId ? `&payment_id=${encodeURIComponent(paymentId)}` : ""}`, {
+      method: "DELETE",
+    }),
+    supabase.from("donations").delete().eq("id", id),
+  ]);
+
+  try {
+    window.dispatchEvent(new Event("donations-updated"));
+  } catch {}
 };
 
-// Get donation statistics
+// Get donation statistics (from unified MongoDB + Supabase + local list)
 export const getDonationStats = async () => {
-  const { data, error } = await supabase
-    .from("donations")
-    .select("amount, status, created_at");
+  const data = await getAllDonations();
+  const completedRows = data.filter((d) => d.status === "completed");
+  const onlineRows = completedRows.filter((d) => !isOfflineDonation(d));
+  const offlineRows = completedRows.filter((d) => isOfflineDonation(d));
 
-  if (error) throw error;
-
-  const stats = {
-    total_donations: data?.length || 0,
-    total_amount: data?.reduce((sum, d) => sum + (d.amount || 0), 0) || 0,
-    completed: data?.filter((d) => d.status === "completed").length || 0,
-    pending: data?.filter((d) => d.status === "pending").length || 0,
-    failed: data?.filter((d) => d.status === "failed").length || 0,
+  return {
+    total_donations: data.length,
+    total_amount: completedRows.reduce((sum, d) => sum + (Number(d.amount) || 0), 0),
+    online_amount: onlineRows.reduce((sum, d) => sum + (Number(d.amount) || 0), 0),
+    offline_amount: offlineRows.reduce((sum, d) => sum + (Number(d.amount) || 0), 0),
+    online_count: onlineRows.length,
+    offline_count: offlineRows.length,
+    completed: completedRows.length,
+    pending: data.filter((d) => d.status === "pending").length,
+    failed: data.filter((d) => d.status === "failed").length,
   };
-
-  return stats;
 };
 
 // Get monthly donation stats
 export const getMonthlyStats = async () => {
-  const { data, error } = await supabase
-    .from("donations")
-    .select("amount, created_at");
-
-  if (error) throw error;
-
+  const data = await getAllDonations();
   const monthlyData: Record<string, number> = {};
 
-  data?.forEach((donation) => {
-    const date = new Date(donation.created_at);
-    const monthKey = `${date.getFullYear()}-${String(
-      date.getMonth() + 1
-    ).padStart(2, "0")}`;
-    monthlyData[monthKey] = (monthlyData[monthKey] || 0) + (donation.amount || 0);
-  });
+  data
+    .filter((d) => d.status === "completed")
+    .forEach((donation) => {
+      const date = new Date(donation.created_at);
+      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      monthlyData[monthKey] = (monthlyData[monthKey] || 0) + (Number(donation.amount) || 0);
+    });
 
   return Object.entries(monthlyData).map(([month, amount]) => ({
     month,

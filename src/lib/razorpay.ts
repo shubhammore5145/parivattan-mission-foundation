@@ -12,23 +12,51 @@ export const loadRazorpay = () =>
       return;
     }
 
-    const existingScript = document.querySelector(
+    const existingScript = document.querySelector<HTMLScriptElement>(
       'script[src*="checkout.razorpay.com"]'
     );
     if (existingScript) {
-      existingScript.addEventListener("load", () => resolve());
-      existingScript.addEventListener("error", () =>
-        reject(new Error("Unable to load Razorpay checkout."))
-      );
-      return;
+      if (existingScript.dataset.loaded === "true") {
+        if (window.Razorpay) {
+          resolve();
+          return;
+        }
+        // Stale/broken script tag — remove and re-inject cleanly
+        existingScript.remove();
+      } else {
+        const timeout = window.setTimeout(() => {
+          if (window.Razorpay) {
+            resolve();
+          } else {
+            existingScript.remove();
+            reject(new Error("Razorpay checkout timed out. Please try again."));
+          }
+        }, 12000);
+        existingScript.addEventListener("load", () => {
+          window.clearTimeout(timeout);
+          existingScript.dataset.loaded = "true";
+          resolve();
+        });
+        existingScript.addEventListener("error", () => {
+          window.clearTimeout(timeout);
+          existingScript.remove();
+          reject(new Error("Unable to load Razorpay checkout."));
+        });
+        return;
+      }
     }
 
     const script = document.createElement("script");
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () =>
-      reject(new Error("Unable to load Razorpay checkout."));
+    script.onload = () => {
+      script.dataset.loaded = "true";
+      resolve();
+    };
+    script.onerror = () => {
+      script.remove();
+      reject(new Error("Unable to load Razorpay checkout. Check your internet connection."));
+    };
     document.body.appendChild(script);
   });
 
@@ -101,6 +129,7 @@ export const openRazorpayPayment = async (
       throw new Error("Razorpay SDK not loaded on window.");
     }
 
+    let settled = false;
     const rzpOptions: Record<string, any> = {
       key,
       name: options.name || "Parivattan Mission Foundation",
@@ -112,11 +141,13 @@ export const openRazorpayPayment = async (
         color: options.themeColor || "#b5623b",
       },
       handler: (response: any) => {
+        if (settled) return;
+        settled = true;
         options.onSuccess(response);
       },
       modal: {
         ondismiss: () => {
-          if (options.onDismiss) {
+          if (!settled && options.onDismiss) {
             options.onDismiss();
           }
         },
@@ -139,6 +170,18 @@ export const openRazorpayPayment = async (
     }
 
     const rzp = new window.Razorpay(rzpOptions);
+    if (typeof rzp.on === "function") {
+      rzp.on("payment.failed", (failResponse: any) => {
+        if (settled) return;
+        const msg =
+          failResponse?.error?.description ||
+          failResponse?.error?.reason ||
+          "Payment failed or was declined. Please retry.";
+        if (options.onError) {
+          options.onError(new Error(msg));
+        }
+      });
+    }
     rzp.open();
   } catch (error) {
     if (options.onError) {
