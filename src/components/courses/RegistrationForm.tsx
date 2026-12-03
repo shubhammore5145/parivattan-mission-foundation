@@ -40,6 +40,7 @@ import { syncAdmissionToStudentPortal, generateStudentPRN } from "@/lib/student-
 import { getRazorpayKeyId, loadRazorpay } from "@/lib/razorpay";
 import { printElement } from "@/lib/printUtils";
 import { checkCooldown, recordSubmission, getCooldownMessage } from "@/lib/clientRateLimit";
+import { processDocumentFile } from "@/lib/fileUploadHelper";
 
 interface RegistrationFormProps {
   initialLanguage?: string;
@@ -60,12 +61,6 @@ const emptyUploadData: FileUploadData = {
   size: "",
   dataUrl: "",
   type: "",
-};
-
-const formatFileSize = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
 export default function RegistrationForm({
@@ -153,31 +148,20 @@ export default function RegistrationForm({
   const [educationProofFile, setEducationProofFile] = useState<FileUploadData>(emptyUploadData);
   const [casteCertFile, setCasteCertFile] = useState<FileUploadData>(emptyUploadData);
 
-  const handleDocUpload = (
+  const handleDocUpload = async (
     e: ChangeEvent<HTMLInputElement>,
     setter: (d: FileUploadData) => void,
     label: string
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 1 * 1024 * 1024) {
-      toast.error(`${label} size must be less than 1MB.`);
-      return;
+    try {
+      const processed = await processDocumentFile(file, label);
+      setter(processed);
+      toast.success(`${label} uploaded (${processed.size})!`);
+    } catch (err: any) {
+      toast.error(err?.message || `Failed to upload ${label}. Please try again.`);
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setter({
-        name: file.name,
-        size: formatFileSize(file.size),
-        dataUrl: reader.result as string,
-        type: file.type,
-      });
-      toast.success(`${label} uploaded successfully!`);
-    };
-    reader.onerror = () => {
-      toast.error(`Failed to read ${label}. Please try again.`);
-    };
-    reader.readAsDataURL(file);
   };
 
   // Agreement Checkboxes (Sections 9 & 10)

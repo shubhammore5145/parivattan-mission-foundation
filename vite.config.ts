@@ -6,6 +6,7 @@ import { handleSendEmail } from "./server/emailHandler.js";
 import { handleAdmissionsRequest } from "./server/mongoHandler.js";
 import { handleSubscriptionsRequest } from "./server/subscriptionHandler.js";
 import { handleVisitorsRequest } from "./server/visitorHandler.js";
+import { handleDonationsRequest } from "./server/donationHandler.js";
 import { emailRateLimiter } from "./server/rateLimiter.js";
 
 function backendDevServerPlugin(): Plugin {
@@ -130,6 +131,46 @@ function backendDevServerPlugin(): Plugin {
           res.setHeader("Content-Type", "application/json");
           res.statusCode = 500;
           res.end(JSON.stringify({ success: false, error: outerErr?.message || "Failed to process visitors" }));
+        }
+      });
+
+      // 5. Donations MongoDB service (Online Razorpay + Offline Cash/UPI/Bank/Cheque)
+      server.middlewares.use("/api/donations", async (req: any, res: any) => {
+        try {
+          if (req.method === "GET" || req.method === "OPTIONS" || req.method === "HEAD") {
+            req.body = {};
+            await handleDonationsRequest(req, res);
+            return;
+          }
+
+          let raw = "";
+          req.on("data", (chunk: any) => {
+            raw += chunk;
+          });
+          req.on("end", async () => {
+            try {
+              if (raw) {
+                try {
+                  req.body = JSON.parse(raw);
+                } catch {
+                  req.body = raw;
+                }
+              } else {
+                req.body = {};
+              }
+              await handleDonationsRequest(req, res);
+            } catch (err: any) {
+              console.error("[DonationsDevServer] Error:", err);
+              res.setHeader("Content-Type", "application/json");
+              res.statusCode = 500;
+              res.end(JSON.stringify({ success: false, error: err?.message || "Failed to process donations" }));
+            }
+          });
+        } catch (outerErr: any) {
+          console.error("[DonationsDevServer] Outer Error:", outerErr);
+          res.setHeader("Content-Type", "application/json");
+          res.statusCode = 500;
+          res.end(JSON.stringify({ success: false, error: outerErr?.message || "Failed to process donations" }));
         }
       });
     },

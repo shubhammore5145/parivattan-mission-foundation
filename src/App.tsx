@@ -10,6 +10,7 @@ import ContentPage from "./pages/ContentPage";
 import AdmissionsPage from "./pages/AdmissionsPage";
 import DonationCheckoutPage from "./pages/DonationCheckoutPage";
 import { LiveVisitorsProvider } from "@/context/LiveVisitorsContext";
+import { LanguageProvider } from "@/context/LanguageContext";
 
 import CoursesPage from "./pages/CoursesPage";
 import CourseDetailPage from "./pages/CourseDetailPage";
@@ -28,7 +29,8 @@ const App = () => (
   <TooltipProvider>
     <Toaster />
     <Sonner />
-    <LiveVisitorsProvider>
+    <LanguageProvider>
+      <LiveVisitorsProvider>
       <BrowserRouter>
         <ScrollToTop />
         <Routes>
@@ -96,6 +98,7 @@ const App = () => (
         <FloatingWhatsAppButton />
       </BrowserRouter>
     </LiveVisitorsProvider>
+    </LanguageProvider>
   </TooltipProvider>
 ); 
 

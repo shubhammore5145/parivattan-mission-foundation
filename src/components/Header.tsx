@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ChevronDown, Menu, X, GraduationCap, Home, BookOpen, UserCheck, Phone, Camera, ArrowRight, MessageCircle } from 'lucide-react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import CampaignTopTimerBar from '@/components/common/CampaignTopTimerBar';
+import { LanguageTogglePill } from '@/context/LanguageContext';
 
 const Header = () => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -139,10 +140,10 @@ const Header = () => {
             to="/campaign"
             className={`nav-item whitespace-nowrap text-sm font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${isScrolled ? 'text-amber-700 hover:text-amber-800' : 'text-amber-300 hover:text-white'}`}
           >
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse inline-block" />
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse inline-block" />
             <span>Campaign</span>
-            <span className="rounded-full bg-amber-500 text-stone-950 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider leading-none">
-              Soon
+            <span className="rounded-full bg-emerald-500 text-stone-950 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider leading-none">
+              Live
             </span>
           </Link>
           <div className="group relative">
@@ -202,21 +203,25 @@ const Header = () => {
           >
             Apply for Admission
           </Link>
+          <LanguageTogglePill variant={isScrolled ? 'light' : 'dark'} className="ml-1" />
         </nav>
 
-        {/* Mobile Menu Button (Top Right) */}
-        <button
-          onClick={() => setMobileMenuOpen(true)}
-          className={`lg:hidden rounded-xl px-2.5 py-1.5 transition-all flex items-center gap-1.5 font-bold text-xs ${
-            isScrolled
-              ? 'text-[#24312d] bg-stone-100 border border-stone-200 hover:bg-stone-200 shadow-2xs'
-              : 'text-white bg-black/40 backdrop-blur-md border border-white/25 hover:bg-black/60'
-          }`}
-          aria-label="Open menu"
-        >
-          <Menu size={20} />
-          <span>Menu</span>
-        </button>
+        {/* Mobile Right Controls (Language Switch + Menu) */}
+        <div className="lg:hidden flex items-center gap-1.5">
+          <LanguageTogglePill variant={isScrolled ? 'light' : 'dark'} />
+          <button
+            onClick={() => setMobileMenuOpen(true)}
+            className={`rounded-xl px-2.5 py-1.5 transition-all flex items-center gap-1.5 font-bold text-xs ${
+              isScrolled
+                ? 'text-[#24312d] bg-stone-100 border border-stone-200 hover:bg-stone-200 shadow-2xs'
+                : 'text-white bg-black/40 backdrop-blur-md border border-white/25 hover:bg-black/60'
+            }`}
+            aria-label="Open menu"
+          >
+            <Menu size={20} />
+            <span>Menu</span>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -331,10 +336,10 @@ const Header = () => {
                 className="py-2.5 px-3 text-sm font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 rounded-xl transition flex items-center justify-between"
               >
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                  <span>Education Campaign</span>
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Be Shahu, Build Ambedkar</span>
                 </div>
-                <span className="text-[10px] bg-amber-500 text-stone-950 font-extrabold px-2 py-0.5 rounded-full uppercase">Coming Soon</span>
+                <span className="text-[10px] bg-emerald-500 text-stone-950 font-extrabold px-2 py-0.5 rounded-full uppercase">Live</span>
               </Link>
 
               <Link

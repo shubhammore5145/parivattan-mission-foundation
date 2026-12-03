@@ -92,12 +92,15 @@ import {
   getDonationsByStatus,
   searchDonations,
   updateDonationStatus,
+  updateDonation,
   deleteDonation,
   getDonationStats,
   clearAdminAuth,
   getAdminAuth,
   Donation,
   createDonation,
+  isOfflineDonation,
+  getDonationPaymentModeLabel,
   getAllContacts,
   updateContactStatus,
   deleteContact,
@@ -116,6 +119,8 @@ import {
   checkMongoStatus,
 } from "@/lib/supabase-admin";
 import { sendCourseAdmissionEmail } from "@/lib/courseEmailService";
+import { sendDonationReceiptEmail } from "@/lib/notificationEmailService";
+import { CAMPAIGN_CONFIG } from "@/lib/campaignConfig";
 import { CountryFlagIcon } from "@/components/common/CountryFlagIcon";
 import { toast } from "sonner";
 import CourseManager from "@/components/admin/CourseManager";
@@ -175,9 +180,14 @@ export default function AdminDashboard() {
   const [filteredDonations, setFilteredDonations] = useState<Donation[]>([]);
   const [donationSearchQuery, setDonationSearchQuery] = useState("");
   const [donationFilterStatus, setDonationFilterStatus] = useState<string>("all");
+  const [donationFilterMode, setDonationFilterMode] = useState<"all" | "online" | "offline">("all");
   const [stats, setStats] = useState({
     total_donations: 0,
     total_amount: 0,
+    online_amount: 0,
+    offline_amount: 0,
+    online_count: 0,
+    offline_count: 0,
     completed: 0,
     pending: 0,
     failed: 0,
@@ -185,19 +195,28 @@ export default function AdminDashboard() {
   const [editingDonation, setEditingDonation] = useState<Donation | null>(null);
   const [editFormData, setEditFormData] = useState<Partial<Donation>>({});
   const [showAddDonationModal, setShowAddDonationModal] = useState(false);
+  const buildOfflineReceiptRef = (mode: string) => {
+    const cleanMode = mode.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 6) || "CASH";
+    return `OFFLINE-${cleanMode}-${Date.now().toString().slice(-6)}`;
+  };
   const [newDonationData, setNewDonationData] = useState({
     donor_name: "",
     donor_email: "",
     donor_phone: "",
-    amount: 0,
+    amount: 1000,
     currency: "INR",
-    payment_id: "",
-    order_id: "",
-    service_name: "",
-    status: "completed" as const,
+    payment_mode: "Cash",
+    payment_id: `OFFLINE-CASH-${Date.now().toString().slice(-6)}`,
+    order_id: "OFFLINE-CASH",
+    service_id: "campaign-be-shahu-ambedkar",
+    service_name: "Be Shahu, Build Ambedkar — Full Campaign Support",
+    notes: "",
+    send_receipt_email: true,
+    status: "completed" as "pending" | "completed" | "failed",
   });
   const [submittingDonation, setSubmittingDonation] = useState(false);
   const [showPieChart, setShowPieChart] = useState(false);
+  const [sendingReceiptId, setSendingReceiptId] = useState<string | null>(null);
 
   // Contacts / Inquiries State
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -358,7 +377,7 @@ export default function AdminDashboard() {
     };
   });
 
-  const FUNDRAISING_GOAL = 2500000; // 25 Lakhs Target
+  const FUNDRAISING_GOAL = CAMPAIGN_CONFIG.goalAmount; // ₹5,00,000 Be Shahu, Build Ambedkar Goal
 
   // ==================== AUTH CHECK ====================
   useEffect(() => {
@@ -728,11 +747,36 @@ export default function AdminDashboard() {
     }
   };
 
+  const openAddOfflineDonationModal = () => {
+    const refId = buildOfflineReceiptRef("Cash");
+    setNewDonationData({
+      donor_name: "",
+      donor_email: "",
+      donor_phone: "",
+      amount: 1000,
+      currency: "INR",
+      payment_mode: "Cash",
+      payment_id: refId,
+      order_id: "OFFLINE-CASH",
+      service_id: "campaign-be-shahu-ambedkar",
+      service_name: "Be Shahu, Build Ambedkar — Full Campaign Support",
+      notes: "",
+      send_receipt_email: true,
+      status: "completed",
+    });
+    setShowAddDonationModal(true);
+  };
+
   // ==================== FILTERING & SEARCH ====================
   useEffect(() => {
     let result = donations;
     if (donationFilterStatus !== "all") {
       result = result.filter((d) => d.status === donationFilterStatus);
+    }
+    if (donationFilterMode === "online") {
+      result = result.filter((d) => !isOfflineDonation(d));
+    } else if (donationFilterMode === "offline") {
+      result = result.filter((d) => isOfflineDonation(d));
     }
     if (donationSearchQuery.trim()) {
       const q = donationSearchQuery.toLowerCase();
@@ -740,12 +784,14 @@ export default function AdminDashboard() {
         (d) =>
           (d.donor_name || "").toLowerCase().includes(q) ||
           (d.donor_email || "").toLowerCase().includes(q) ||
+          (d.donor_phone || "").toLowerCase().includes(q) ||
           (d.payment_id || "").toLowerCase().includes(q) ||
-          (d.service_name || "").toLowerCase().includes(q)
+          (d.service_name || "").toLowerCase().includes(q) ||
+          getDonationPaymentModeLabel(d).toLowerCase().includes(q)
       );
     }
     setFilteredDonations(result);
-  }, [donations, donationSearchQuery, donationFilterStatus]);
+  }, [donations, donationSearchQuery, donationFilterStatus, donationFilterMode]);
 
   const getAdmissionBatchDetails = (adm: Admission) => {
     const bId = adm.batchId || adm.batch_id || matchAdmissionToBatchId(adm);
@@ -2115,6 +2161,8 @@ export default function AdminDashboard() {
       setDonations((prev) =>
         prev.map((d) => (d.id === id ? { ...d, status: newStatus } : d))
       );
+      const statsData = await getDonationStats();
+      setStats(statsData);
       toast.success("Donation status updated.");
     } catch (err) {
       console.error("Error updating donation status:", err);
@@ -2122,12 +2170,14 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleDeleteDonation = async (id: string) => {
+  const handleDeleteDonation = async (id: string, paymentId?: string) => {
     if (!window.confirm("Are you sure you want to delete this donation record?"))
       return;
     try {
-      await deleteDonation(id);
+      await deleteDonation(id, paymentId);
       setDonations((prev) => prev.filter((d) => d.id !== id));
+      const statsData = await getDonationStats();
+      setStats(statsData);
       toast.success("Donation record removed.");
     } catch (err) {
       console.error("Error deleting donation:", err);
@@ -2137,44 +2187,69 @@ export default function AdminDashboard() {
 
   const handleAddDonationSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (
-      !newDonationData.donor_name ||
-      !newDonationData.donor_email ||
-      newDonationData.amount <= 0 ||
-      !newDonationData.payment_id
-    ) {
-      toast.error("Please fill in all required fields.");
+    const cleanName = newDonationData.donor_name.trim();
+    const cleanEmail = newDonationData.donor_email.trim();
+    const cleanPhone = newDonationData.donor_phone.trim();
+    const amountVal = Number(newDonationData.amount) || 0;
+    const mode = newDonationData.payment_mode || "Cash";
+    const isOffline = mode !== "Razorpay";
+    const finalPaymentId =
+      newDonationData.payment_id.trim() || buildOfflineReceiptRef(mode);
+    const modeTag = mode.replace(/[^a-zA-Z]/g, "").toUpperCase() || "CASH";
+    const finalOrderId = isOffline
+      ? `OFFLINE-${modeTag}`
+      : newDonationData.order_id.trim() || `ORD-${Date.now().toString().slice(-6)}`;
+
+    if (!cleanName || amountVal <= 0) {
+      toast.error("Please enter Donor Name and a valid Donation Amount.");
       return;
     }
 
     try {
       setSubmittingDonation(true);
+      const resolvedServiceId =
+        newDonationData.service_id ||
+        ((newDonationData.service_name || "").toLowerCase().includes("shahu") ||
+        (newDonationData.service_name || "").toLowerCase().includes("ambedkar")
+          ? "campaign-be-shahu-ambedkar"
+          : "");
+
       const created = await createDonation({
-        donor_name: newDonationData.donor_name,
-        donor_email: newDonationData.donor_email,
-        donor_phone: newDonationData.donor_phone,
-        amount: newDonationData.amount,
-        currency: newDonationData.currency,
-        payment_id: newDonationData.payment_id,
-        order_id: newDonationData.order_id,
-        service_name: newDonationData.service_name || undefined,
+        donor_name: cleanName,
+        donor_email: cleanEmail,
+        donor_phone: cleanPhone,
+        amount: amountVal,
+        currency: newDonationData.currency || "INR",
+        payment_id: finalPaymentId,
+        order_id: finalOrderId,
+        service_id: resolvedServiceId,
+        service_name:
+          newDonationData.service_name.trim() ||
+          "Be Shahu, Build Ambedkar — Full Campaign Support",
+        donation_type: isOffline ? "offline" : "online",
+        payment_mode: isOffline ? `${mode} (Offline)` : "Razorpay",
+        notes: newDonationData.notes.trim(),
         status: newDonationData.status,
       });
 
-      setDonations([created, ...donations]);
+      setDonations((prev) => [created, ...prev]);
       setShowAddDonationModal(false);
-      setNewDonationData({
-        donor_name: "",
-        donor_email: "",
-        donor_phone: "",
-        amount: 0,
-        currency: "INR",
-        payment_id: "",
-        order_id: "",
-        service_name: "",
-        status: "completed",
-      });
-      toast.success("Donation added successfully!");
+
+      if (newDonationData.send_receipt_email && cleanEmail.includes("@")) {
+        sendDonationReceiptEmail({
+          donorName: cleanName,
+          donorEmail: cleanEmail,
+          amount: amountVal,
+          cause: `${created.service_name || "Be Shahu, Build Ambedkar"} (${isOffline ? `Offline - ${mode}` : "Online Razorpay"})`,
+          paymentId: finalPaymentId,
+          receiptNo: finalPaymentId,
+          donorPhone: cleanPhone || undefined,
+        }).catch((err) => console.warn("Offline receipt email warning:", err));
+      }
+
+      toast.success(
+        `${isOffline ? "Offline" : "Online"} donation of ₹${amountVal.toLocaleString("en-IN")} saved!`
+      );
       const statsData = await getDonationStats();
       setStats(statsData);
     } catch (err) {
@@ -2188,18 +2263,61 @@ export default function AdminDashboard() {
   const handleUpdateDonation = async () => {
     if (!editingDonation) return;
     try {
-      await updateDonationStatus(editingDonation.id, editFormData.status as any);
-      setDonations(
-        donations.map((d) =>
-          d.id === editingDonation.id ? { ...d, ...editFormData } : d
-        )
+      const updated = await updateDonation(editingDonation.id, {
+        donor_name: editFormData.donor_name ?? editingDonation.donor_name,
+        donor_email: editFormData.donor_email ?? editingDonation.donor_email,
+        donor_phone: editFormData.donor_phone ?? editingDonation.donor_phone,
+        amount:
+          editFormData.amount !== undefined
+            ? Number(editFormData.amount)
+            : editingDonation.amount,
+        service_name: editFormData.service_name ?? editingDonation.service_name,
+        payment_id: editFormData.payment_id ?? editingDonation.payment_id,
+        payment_mode: editFormData.payment_mode ?? editingDonation.payment_mode,
+        notes: editFormData.notes ?? editingDonation.notes,
+        status: (editFormData.status as Donation["status"]) || editingDonation.status,
+      });
+      setDonations((prev) =>
+        prev.map((d) => (d.id === editingDonation.id ? { ...d, ...updated } : d))
       );
+      const statsData = await getDonationStats();
+      setStats(statsData);
       setEditingDonation(null);
       setEditFormData({});
       toast.success("Donation details updated.");
     } catch (err) {
       console.error("Error updating donation:", err);
       toast.error("Failed to update donation.");
+    }
+  };
+
+  const handleSendDonorReceipt = async (d: Donation) => {
+    if (!d.donor_email || !d.donor_email.includes("@")) {
+      toast.error("This donor has no email address recorded.");
+      return;
+    }
+    try {
+      setSendingReceiptId(d.id);
+      const modeLabel = getDonationPaymentModeLabel(d);
+      const res = await sendDonationReceiptEmail({
+        donorName: d.donor_name,
+        donorEmail: d.donor_email,
+        amount: d.amount,
+        cause: `${d.service_name || "Be Shahu, Build Ambedkar"} (${modeLabel})`,
+        paymentId: d.payment_id,
+        receiptNo: d.payment_id || `PMF-${d.id.slice(0, 6)}`,
+        donorPhone: d.donor_phone || undefined,
+      });
+      if (res?.success) {
+        toast.success(`Donation receipt emailed to ${d.donor_email}`);
+      } else {
+        toast.error(res?.message || "Could not send email receipt.");
+      }
+    } catch (err) {
+      console.error("Receipt send error:", err);
+      toast.error("Failed to send receipt email.");
+    } finally {
+      setSendingReceiptId(null);
     }
   };
 
@@ -2302,21 +2420,27 @@ export default function AdminDashboard() {
       "Email",
       "Phone",
       "Amount (INR)",
-      "Payment ID",
+      "Type",
+      "Payment Mode",
+      "Payment / Receipt ID",
       "Order ID",
-      "Purpose",
+      "Campaign / Purpose",
       "Status",
+      "Notes",
       "Date",
     ];
     const csvData = filteredDonations.map((d) => [
-      `"${d.donor_name}"`,
-      d.donor_email,
-      d.donor_phone,
+      `"${(d.donor_name || "").replace(/"/g, '""')}"`,
+      d.donor_email || "",
+      d.donor_phone || "",
       d.amount,
-      d.payment_id,
-      d.order_id,
-      `"${d.service_name || "General"}"`,
+      isOfflineDonation(d) ? "Offline" : "Online",
+      `"${getDonationPaymentModeLabel(d)}"`,
+      d.payment_id || "",
+      d.order_id || "",
+      `"${(d.service_name || "General").replace(/"/g, '""')}"`,
       d.status,
+      `"${(d.notes || "").replace(/"/g, '""')}"`,
       new Date(d.created_at).toLocaleDateString("en-IN"),
     ]);
     const csvContent = [headers.join(","), ...csvData.map((r) => r.join(","))].join(
@@ -2808,11 +2932,11 @@ export default function AdminDashboard() {
             </button>
 
             <button
-              onClick={() => setShowAddDonationModal(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+              onClick={openAddOfflineDonationModal}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition cursor-pointer"
             >
               <Plus size={14} />
-              <span>Donation</span>
+              <span>Offline Donation</span>
             </button>
 
             <button
@@ -3056,14 +3180,14 @@ export default function AdminDashboard() {
                   className="p-5 hover:bg-slate-50/60 transition cursor-pointer flex items-center gap-4"
                 >
                   <div className="h-12 w-12 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0">
-                    <ShoppingCart size={22} />
+                    <Heart size={22} />
                   </div>
                   <div>
                     <div className="text-xl font-bold font-sans text-slate-800">
-                      {donations.length}
+                      ₹{stats.total_amount.toLocaleString("en-IN")}
                     </div>
                     <div className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                      DONATIONS
+                      DONATIONS ({donations.length} DONORS)
                     </div>
                   </div>
                 </div>
@@ -5112,9 +5236,9 @@ export default function AdminDashboard() {
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                   <div>
                     <span className="text-xs font-bold uppercase tracking-wider text-[#fedb41]">
-                      Fundraising Campaign Goal
+                      Be Shahu, Build Ambedkar • Campaign Fundraising Goal
                     </span>
-                    <h3 className="text-2xl font-serif font-bold text-white mt-1">
+                    <h3 className="text-2xl sm:text-3xl font-serif font-bold text-white mt-1">
                       ₹{stats.total_amount.toLocaleString("en-IN")}{" "}
                       <span className="text-sm font-normal text-stone-300">
                         raised of ₹{FUNDRAISING_GOAL.toLocaleString("en-IN")} goal
@@ -5122,20 +5246,20 @@ export default function AdminDashboard() {
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={() => setShowPieChart(true)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/20 transition"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/20 transition cursor-pointer"
                     >
                       <PieChart size={14} />
                       <span>Status Chart</span>
                     </button>
                     <button
-                      onClick={() => setShowAddDonationModal(true)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#b5623b] hover:bg-[#9d502d] text-white text-xs font-bold transition shadow-sm"
+                      onClick={openAddOfflineDonationModal}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#b5623b] hover:bg-[#9d502d] text-white text-xs font-bold transition shadow-sm cursor-pointer"
                     >
                       <Plus size={14} />
-                      <span>Add Donation</span>
+                      <span>Add Offline / Manual Donation</span>
                     </button>
                   </div>
                 </div>
@@ -5150,15 +5274,52 @@ export default function AdminDashboard() {
                 <div className="mt-2 flex justify-between text-xs text-stone-300">
                   <span>Progress: {progressPercent.toFixed(2)}%</span>
                   <span>
-                    Remaining: ₹{(FUNDRAISING_GOAL - stats.total_amount).toLocaleString("en-IN")}
+                    Remaining: ₹{Math.max(0, FUNDRAISING_GOAL - stats.total_amount).toLocaleString("en-IN")}
                   </span>
+                </div>
+
+                {/* Online vs Offline Summary Cards */}
+                <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="rounded-2xl bg-white/10 border border-white/10 p-3.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                      Online (Razorpay)
+                    </div>
+                    <div className="text-lg font-bold text-white mt-0.5">
+                      ₹{(stats.online_amount || 0).toLocaleString("en-IN")}
+                    </div>
+                    <div className="text-[11px] text-stone-300">
+                      {stats.online_count || 0} verified donor{(stats.online_count || 0) === 1 ? "" : "s"}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-white/10 border border-white/10 p-3.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#fedb41]">
+                      Offline (Cash / UPI / Bank)
+                    </div>
+                    <div className="text-lg font-bold text-white mt-0.5">
+                      ₹{(stats.offline_amount || 0).toLocaleString("en-IN")}
+                    </div>
+                    <div className="text-[11px] text-stone-300">
+                      {stats.offline_count || 0} recorded donor{(stats.offline_count || 0) === 1 ? "" : "s"}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-white/10 border border-white/10 p-3.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                      Total Contributors
+                    </div>
+                    <div className="text-lg font-bold text-white mt-0.5">
+                      {stats.completed} Verified
+                    </div>
+                    <div className="text-[11px] text-stone-300">
+                      {stats.pending} pending • {stats.failed} failed
+                    </div>
+                  </div>
                 </div>
               </div>
 
               {/* Donations Table Card */}
               <div className="rounded-3xl border border-stone-200/80 bg-white p-6 shadow-xs">
                 {/* Search & Filter Toolbar */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3.5 mb-6">
+                <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3.5 mb-6">
                   <div className="relative flex-1 max-w-md">
                     <Search
                       size={16}
@@ -5166,14 +5327,24 @@ export default function AdminDashboard() {
                     />
                     <input
                       type="text"
-                      placeholder="Search donor name, email, payment ID, cause..."
+                      placeholder="Search donor name, phone, email, receipt ID, mode..."
                       value={donationSearchQuery}
                       onChange={(e) => setDonationSearchQuery(e.target.value)}
                       className="w-full rounded-xl border border-stone-200 bg-stone-50 pl-10 pr-4 py-2.5 text-xs font-medium outline-none transition focus:border-[#b5623b] focus:bg-white"
                     />
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={donationFilterMode}
+                      onChange={(e) => setDonationFilterMode(e.target.value as any)}
+                      className="px-3 py-2 border border-stone-200 bg-stone-50 rounded-xl text-xs font-semibold outline-none"
+                    >
+                      <option value="all">All Modes (Online + Offline)</option>
+                      <option value="online">Online (Razorpay Only)</option>
+                      <option value="offline">Offline (Cash / UPI / Bank)</option>
+                    </select>
+
                     <select
                       value={donationFilterStatus}
                       onChange={(e) => setDonationFilterStatus(e.target.value)}
@@ -5186,8 +5357,17 @@ export default function AdminDashboard() {
                     </select>
 
                     <button
+                      onClick={loadDonationData}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition cursor-pointer"
+                      title="Sync Donations"
+                    >
+                      <RotateCcw size={13} />
+                      <span>Refresh</span>
+                    </button>
+
+                    <button
                       onClick={exportDonationsToCsv}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 transition"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 transition cursor-pointer"
                     >
                       <Download size={14} />
                       <span>Export CSV</span>
@@ -5200,89 +5380,142 @@ export default function AdminDashboard() {
                   <div className="text-center py-16 border-2 border-dashed border-stone-200 rounded-2xl">
                     <Heart size={40} className="mx-auto text-stone-300 mb-3" />
                     <p className="text-sm font-semibold text-stone-600">
-                      No donations found.
+                      No donations found yet.
                     </p>
+                    <p className="text-xs text-stone-400 mt-1 mb-4">
+                      Online Razorpay donations and admin-added offline donations will appear here.
+                    </p>
+                    <button
+                      onClick={openAddOfflineDonationModal}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#b5623b] hover:bg-[#9d502d] text-white text-xs font-bold transition cursor-pointer"
+                    >
+                      <Plus size={14} />
+                      <span>Add First Offline Donation</span>
+                    </button>
                   </div>
                 ) : (
                   <div className="overflow-x-auto rounded-2xl border border-stone-200">
                     <table className="w-full text-left text-xs">
                       <thead className="bg-stone-50 border-b border-stone-200 text-stone-600 font-bold uppercase tracking-wider text-[11px]">
                         <tr>
-                          <th className="px-4 py-3.5">Donor Name</th>
+                          <th className="px-4 py-3.5">#</th>
+                          <th className="px-4 py-3.5">Donor Name & Contact</th>
                           <th className="px-4 py-3.5">Amount</th>
-                          <th className="px-4 py-3.5">Allocated Cause</th>
-                          <th className="px-4 py-3.5">Payment ID</th>
+                          <th className="px-4 py-3.5">Mode / Type</th>
+                          <th className="px-4 py-3.5">Campaign / Cause</th>
+                          <th className="px-4 py-3.5">Receipt / Payment ID</th>
                           <th className="px-4 py-3.5">Status</th>
                           <th className="px-4 py-3.5">Date</th>
                           <th className="px-4 py-3.5 text-center">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-stone-100">
-                        {filteredDonations.map((d) => (
-                          <tr key={d.id} className="hover:bg-stone-50/80 transition">
-                            <td className="px-4 py-3.5">
-                              <div className="font-bold text-[#1b2b25]">{d.donor_name}</div>
-                              <div className="text-[11px] text-stone-500">{d.donor_email}</div>
-                              {d.donor_phone && (
-                                <div className="text-[10px] text-stone-400 font-mono">{d.donor_phone}</div>
-                              )}
-                            </td>
-                            <td className="px-4 py-3.5">
-                              <span className="font-serif font-bold text-sm text-[#1b2b25]">
-                                ₹{d.amount.toLocaleString("en-IN")}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3.5 text-stone-600 text-[11px]">
-                              {d.service_name || "General Education"}
-                            </td>
-                            <td className="px-4 py-3.5 font-mono text-[11px] text-stone-500 truncate max-w-[130px]">
-                              {d.payment_id}
-                            </td>
-                            <td className="px-4 py-3.5">
-                              <select
-                                value={d.status}
-                                onChange={(e) =>
-                                  handleDonationStatusUpdate(d.id, e.target.value as any)
-                                }
-                                className={`text-[11px] font-bold rounded-lg px-2 py-1 border outline-none ${
-                                  d.status === "completed"
-                                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                    : d.status === "pending"
-                                    ? "bg-amber-50 text-amber-800 border-amber-200"
-                                    : "bg-rose-50 text-rose-800 border-rose-200"
-                                }`}
-                              >
-                                <option value="completed">Completed</option>
-                                <option value="pending">Pending</option>
-                                <option value="failed">Failed</option>
-                              </select>
-                            </td>
-                            <td className="px-4 py-3.5 text-stone-500 whitespace-nowrap text-[11px]">
-                              {new Date(d.created_at).toLocaleDateString("en-IN")}
-                            </td>
-                            <td className="px-4 py-3.5 text-center">
-                              <div className="flex items-center justify-center gap-1.5">
-                                <button
-                                  onClick={() => {
-                                    setEditingDonation(d);
-                                    setEditFormData({ ...d });
-                                  }}
-                                  className="p-1.5 text-blue-700 hover:bg-blue-50 rounded-lg transition"
-                                  title="Edit Donation"
+                        {filteredDonations.map((d, idx) => {
+                          const offline = isOfflineDonation(d);
+                          const modeLabel = getDonationPaymentModeLabel(d);
+                          return (
+                            <tr key={d.id} className="hover:bg-stone-50/80 transition">
+                              <td className="px-4 py-3.5 text-stone-400 font-mono text-[11px]">
+                                #{idx + 1}
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <div className="font-bold text-[#1b2b25]">{d.donor_name}</div>
+                                {d.donor_phone && (
+                                  <div className="text-[11px] text-stone-600 font-mono">{d.donor_phone}</div>
+                                )}
+                                <div className="text-[11px] text-stone-500">
+                                  {d.donor_email || <span className="italic text-stone-400">No email provided</span>}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <span className="font-serif font-bold text-sm text-[#1b2b25]">
+                                  ₹{Number(d.amount || 0).toLocaleString("en-IN")}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                                    offline
+                                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                                      : "bg-indigo-50 text-indigo-800 border-indigo-200"
+                                  }`}
                                 >
-                                  <Edit2 size={16} />
-                                </button>
-                                <button
-                                  onClick={() => handleDeleteDonation(d.id)}
-                                  className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                                  title="Delete Record"
+                                  {offline ? "Offline" : "Online"} • {modeLabel.replace(" (Offline)", "")}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3.5 text-stone-600 text-[11px] max-w-[210px]">
+                                <div className="font-medium text-stone-800 truncate" title={d.service_name || "General Education"}>
+                                  {d.service_name || "General Education"}
+                                </div>
+                                {d.notes && (
+                                  <div className="text-[10px] text-stone-400 truncate" title={d.notes}>
+                                    Note: {d.notes}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-3.5 font-mono text-[11px] text-stone-500 truncate max-w-[150px]" title={d.payment_id}>
+                                {d.payment_id}
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <select
+                                  value={d.status}
+                                  onChange={(e) =>
+                                    handleDonationStatusUpdate(d.id, e.target.value as any)
+                                  }
+                                  className={`text-[11px] font-bold rounded-lg px-2 py-1 border outline-none ${
+                                    d.status === "completed"
+                                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                      : d.status === "pending"
+                                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                                      : "bg-rose-50 text-rose-800 border-rose-200"
+                                  }`}
                                 >
-                                  <Trash2 size={16} />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
+                                  <option value="completed">Completed</option>
+                                  <option value="pending">Pending</option>
+                                  <option value="failed">Failed</option>
+                                </select>
+                              </td>
+                              <td className="px-4 py-3.5 text-stone-500 whitespace-nowrap text-[11px]">
+                                {new Date(d.created_at).toLocaleDateString("en-IN", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                })}
+                              </td>
+                              <td className="px-4 py-3.5 text-center">
+                                <div className="flex items-center justify-center gap-1">
+                                  {d.donor_email && d.donor_email.includes("@") && (
+                                    <button
+                                      onClick={() => handleSendDonorReceipt(d)}
+                                      disabled={sendingReceiptId === d.id}
+                                      className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded-lg transition disabled:opacity-50 cursor-pointer"
+                                      title="Send Official Receipt Email"
+                                    >
+                                      <Mail size={16} />
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() => {
+                                      setEditingDonation(d);
+                                      setEditFormData({ ...d });
+                                    }}
+                                    className="p-1.5 text-blue-700 hover:bg-blue-50 rounded-lg transition cursor-pointer"
+                                    title="Edit Donation"
+                                  >
+                                    <Edit2 size={16} />
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteDonation(d.id, d.payment_id)}
+                                    className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                                    title="Delete Record"
+                                  >
+                                    <Trash2 size={16} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -7018,19 +7251,66 @@ export default function AdminDashboard() {
                 <div className="h-9 w-9 rounded-xl bg-orange-50 text-[#b5623b] flex items-center justify-center font-bold">
                   <Plus size={18} />
                 </div>
-                <h3 className="font-serif font-bold text-lg text-[#1b2b25]">
-                  Add Manual Donation
-                </h3>
+                <div>
+                  <h3 className="font-serif font-bold text-lg text-[#1b2b25]">
+                    Add Offline / Manual Donation
+                  </h3>
+                  <p className="text-[11px] text-stone-500">
+                    Record Cash, UPI, Bank Transfer, Cheque or Manual contribution
+                  </p>
+                </div>
               </div>
               <button
                 onClick={() => setShowAddDonationModal(false)}
-                className="p-1.5 hover:bg-stone-100 rounded-full text-stone-500 transition"
+                className="p-1.5 hover:bg-stone-100 rounded-full text-stone-500 transition cursor-pointer"
               >
                 <X size={20} />
               </button>
             </div>
 
             <form onSubmit={handleAddDonationSubmit} className="p-6 space-y-4 text-xs">
+              {/* Payment Mode Selector */}
+              <div>
+                <label className="block font-bold text-stone-700 mb-1.5">
+                  Payment Mode *
+                </label>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                  {["Cash", "UPI", "Bank Transfer", "Cheque", "Razorpay"].map((mode) => {
+                    const active = newDonationData.payment_mode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          const shouldAutoUpdateRef =
+                            !newDonationData.payment_id ||
+                            newDonationData.payment_id.startsWith("OFFLINE-");
+                          setNewDonationData({
+                            ...newDonationData,
+                            payment_mode: mode,
+                            payment_id:
+                              mode === "Razorpay"
+                                ? shouldAutoUpdateRef
+                                  ? `pay_manual_${Date.now().toString().slice(-6)}`
+                                  : newDonationData.payment_id
+                                : shouldAutoUpdateRef
+                                ? buildOfflineReceiptRef(mode)
+                                : newDonationData.payment_id,
+                          });
+                        }}
+                        className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                          active
+                            ? "bg-[#1b2b25] text-[#fedb41] border-[#1b2b25] shadow-xs"
+                            : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100"
+                        }`}
+                      >
+                        {mode}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className="block font-bold text-stone-700 mb-1">
@@ -7043,22 +7323,6 @@ export default function AdminDashboard() {
                     value={newDonationData.donor_name}
                     onChange={(e) =>
                       setNewDonationData({ ...newDonationData, donor_name: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 outline-none focus:border-[#b5623b] focus:bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-stone-700 mb-1">
-                    Donor Email *
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="ramesh@example.com"
-                    value={newDonationData.donor_email}
-                    onChange={(e) =>
-                      setNewDonationData({ ...newDonationData, donor_email: e.target.value })
                     }
                     className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 outline-none focus:border-[#b5623b] focus:bg-white"
                   />
@@ -7081,8 +7345,39 @@ export default function AdminDashboard() {
 
                 <div>
                   <label className="block font-bold text-stone-700 mb-1">
+                    Donor Email <span className="text-stone-400 font-normal">(Optional)</span>
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="ramesh@example.com"
+                    value={newDonationData.donor_email}
+                    onChange={(e) =>
+                      setNewDonationData({ ...newDonationData, donor_email: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 outline-none focus:border-[#b5623b] focus:bg-white"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-stone-700 mb-1.5">
                     Donation Amount (₹) *
                   </label>
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {[500, 1000, 2500, 5000, 10000].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setNewDonationData({ ...newDonationData, amount: preset })}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                          Number(newDonationData.amount) === preset
+                            ? "bg-amber-100 border-amber-400 text-amber-900"
+                            : "bg-stone-50 border-stone-200 text-stone-600 hover:bg-stone-100"
+                        }`}
+                      >
+                        ₹{preset.toLocaleString("en-IN")}
+                      </button>
+                    ))}
+                  </div>
                   <input
                     type="number"
                     min={1}
@@ -7095,18 +7390,17 @@ export default function AdminDashboard() {
                         amount: parseFloat(e.target.value) || 0,
                       })
                     }
-                    className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 outline-none focus:border-[#b5623b] focus:bg-white font-bold"
+                    className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 outline-none focus:border-[#b5623b] focus:bg-white font-bold text-sm"
                   />
                 </div>
 
                 <div>
                   <label className="block font-bold text-stone-700 mb-1">
-                    Payment ID *
+                    Receipt / UTR / Ref ID
                   </label>
                   <input
                     type="text"
-                    required
-                    placeholder="pay_manual_123"
+                    placeholder="OFFLINE-CASH-123456"
                     value={newDonationData.payment_id}
                     onChange={(e) =>
                       setNewDonationData({ ...newDonationData, payment_id: e.target.value })
@@ -7115,36 +7409,117 @@ export default function AdminDashboard() {
                   />
                 </div>
 
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={newDonationData.status}
+                    onChange={(e) =>
+                      setNewDonationData({
+                        ...newDonationData,
+                        status: e.target.value as "pending" | "completed" | "failed",
+                      })
+                    }
+                    className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 outline-none focus:border-[#b5623b] focus:bg-white font-bold"
+                  >
+                    <option value="completed">Completed (Verified)</option>
+                    <option value="pending">Pending</option>
+                    <option value="failed">Failed</option>
+                  </select>
+                </div>
+
                 <div className="sm:col-span-2">
                   <label className="block font-bold text-stone-700 mb-1">
-                    Allocated Purpose / Service Name
+                    Campaign / Allocated Initiative
+                  </label>
+                  <select
+                    value={newDonationData.service_name}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewDonationData({
+                        ...newDonationData,
+                        service_name: val,
+                        service_id:
+                          val.toLowerCase().includes("shahu") ||
+                          val.toLowerCase().includes("ambedkar")
+                            ? "campaign-be-shahu-ambedkar"
+                            : "general",
+                      });
+                    }}
+                    className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 outline-none focus:border-[#b5623b] focus:bg-white font-semibold"
+                  >
+                    <option value="Be Shahu, Build Ambedkar — Full Campaign Support">
+                      Be Shahu, Build Ambedkar — Full Campaign Support (Counts on Campaign Page)
+                    </option>
+                    <option value="Be Shahu, Build Ambedkar: परदेशी भाषा वर्ग (Foreign Language Classes)">
+                      Be Shahu, Build Ambedkar — परदेशी भाषा वर्ग
+                    </option>
+                    <option value="Be Shahu, Build Ambedkar: परदेश शिक्षण मार्गदर्शन (Study Abroad)">
+                      Be Shahu, Build Ambedkar — परदेश शिक्षण मार्गदर्शन
+                    </option>
+                    <option value="Be Shahu, Build Ambedkar: CUET तयारी (CUET Preparation)">
+                      Be Shahu, Build Ambedkar — CUET तयारी
+                    </option>
+                    <option value="Be Shahu, Build Ambedkar: शिष्यवृत्ती सहाय्यता (Scholarship Aid)">
+                      Be Shahu, Build Ambedkar — शिष्यवृत्ती सहाय्यता
+                    </option>
+                    <option value="Be Shahu, Build Ambedkar: लॅपटॉप मदत उपक्रम (Laptop Support)">
+                      Be Shahu, Build Ambedkar — लॅपटॉप मदत उपक्रम
+                    </option>
+                    <option value="General Education Fund">General Foundation Fund</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-stone-700 mb-1">
+                    Notes / Received By <span className="text-stone-400 font-normal">(Optional)</span>
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Japanese Language Scholarship"
-                    value={newDonationData.service_name}
+                    placeholder="e.g. Received cash in office / Receipt book #104 / Cheque No."
+                    value={newDonationData.notes}
                     onChange={(e) =>
-                      setNewDonationData({ ...newDonationData, service_name: e.target.value })
+                      setNewDonationData({ ...newDonationData, notes: e.target.value })
                     }
                     className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 outline-none focus:border-[#b5623b] focus:bg-white"
                   />
                 </div>
+
+                {newDonationData.donor_email.trim().includes("@") && (
+                  <div className="sm:col-span-2">
+                    <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newDonationData.send_receipt_email}
+                        onChange={(e) =>
+                          setNewDonationData({
+                            ...newDonationData,
+                            send_receipt_email: e.target.checked,
+                          })
+                        }
+                        className="rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>Send Official 80G Donation Receipt Email to {newDonationData.donor_email}</span>
+                    </label>
+                  </div>
+                )}
               </div>
 
               <div className="pt-4 flex justify-end gap-2 border-t border-stone-200">
                 <button
                   type="button"
                   onClick={() => setShowAddDonationModal(false)}
-                  className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold"
+                  className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submittingDonation}
-                  className="px-5 py-2 rounded-xl bg-[#b5623b] hover:bg-[#9d502d] text-white font-bold disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-[#b5623b] hover:bg-[#9d502d] text-white font-bold disabled:opacity-50 cursor-pointer"
                 >
-                  {submittingDonation ? "Adding..." : "Save Donation"}
+                  {submittingDonation ? "Saving..." : "Save Offline / Manual Donation"}
                 </button>
               </div>
             </form>
@@ -7254,17 +7629,76 @@ export default function AdminDashboard() {
                   className="w-full rounded-xl border border-stone-200 p-2.5"
                 />
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Mobile Number</label>
+                  <input
+                    type="tel"
+                    value={editFormData.donor_phone || ""}
+                    onChange={(e) => setEditFormData({ ...editFormData, donor_phone: e.target.value })}
+                    className="w-full rounded-xl border border-stone-200 p-2.5"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={editFormData.donor_email || ""}
+                    onChange={(e) => setEditFormData({ ...editFormData, donor_email: e.target.value })}
+                    className="w-full rounded-xl border border-stone-200 p-2.5"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Amount (₹)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={editFormData.amount ?? ""}
+                    onChange={(e) => setEditFormData({ ...editFormData, amount: parseFloat(e.target.value) || 0 })}
+                    className="w-full rounded-xl border border-stone-200 p-2.5 font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Status</label>
+                  <select
+                    value={editFormData.status || "completed"}
+                    onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value as any })}
+                    className="w-full rounded-xl border border-stone-200 p-2.5 font-bold"
+                  >
+                    <option value="completed">Completed</option>
+                    <option value="pending">Pending</option>
+                    <option value="failed">Failed</option>
+                  </select>
+                </div>
+              </div>
               <div>
-                <label className="block font-bold text-stone-700 mb-1">Status</label>
-                <select
-                  value={editFormData.status || "completed"}
-                  onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value as any })}
-                  className="w-full rounded-xl border border-stone-200 p-2.5 font-bold"
-                >
-                  <option value="completed">Completed</option>
-                  <option value="pending">Pending</option>
-                  <option value="failed">Failed</option>
-                </select>
+                <label className="block font-bold text-stone-700 mb-1">Campaign / Cause</label>
+                <input
+                  type="text"
+                  value={editFormData.service_name || ""}
+                  onChange={(e) => setEditFormData({ ...editFormData, service_name: e.target.value })}
+                  className="w-full rounded-xl border border-stone-200 p-2.5"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Receipt / Payment ID</label>
+                <input
+                  type="text"
+                  value={editFormData.payment_id || ""}
+                  onChange={(e) => setEditFormData({ ...editFormData, payment_id: e.target.value })}
+                  className="w-full rounded-xl border border-stone-200 p-2.5 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Notes</label>
+                <input
+                  type="text"
+                  value={editFormData.notes || ""}
+                  onChange={(e) => setEditFormData({ ...editFormData, notes: e.target.value })}
+                  className="w-full rounded-xl border border-stone-200 p-2.5"
+                />
               </div>
             </div>
             <div className="p-4 px-6 border-t border-stone-200 flex justify-end gap-2 bg-stone-50">

@@ -77,7 +77,7 @@ const Hero = () => {
         </Swiper>
       </div>
 
-      <div className="container mx-auto px-5 z-10 text-left pt-20">
+      <div className="container mx-auto px-5 z-10 text-left pt-28 sm:pt-32">
         {/* Modern Live & Admissions Badge */}
         <div className="mb-6 flex flex-wrap items-center gap-3">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-xs sm:text-sm font-semibold shadow-xs">

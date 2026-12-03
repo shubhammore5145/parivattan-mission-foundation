@@ -32,7 +32,7 @@ const NotFound = () => {
             Go Back
           </button>
           <a 
-            href="/" 
+            href="/home" 
             className="inline-flex items-center justify-center px-6 py-3 bg-gradient-to-r from-blue-500 to-blue-600 text-white font-semibold rounded-full hover:from-blue-600 hover:to-blue-700 transition-all shadow-lg"
           >
             <Home size={18} className="mr-2" />
