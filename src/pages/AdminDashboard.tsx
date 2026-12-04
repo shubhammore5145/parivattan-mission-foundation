@@ -128,6 +128,7 @@ import NewsAndAnnouncementsManager from "@/components/admin/NewsAndAnnouncements
 import TrashManager from "@/components/admin/TrashManager";
 import SubscriptionsManager from "@/components/admin/SubscriptionsManager";
 import ScheduleManager from "@/components/admin/ScheduleManager";
+import DonationAnalyticsCharts from "@/components/admin/DonationAnalyticsCharts";
 import { getSubscriptionsData } from "@/lib/subscriptionService";
 import { getStoredAnnouncements } from "@/data/newsAndAnnouncementsData";
 import {
@@ -5316,6 +5317,9 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
+              {/* Visual Donations Analytics Charts (Recharts) */}
+              <DonationAnalyticsCharts donations={donations} goalAmount={FUNDRAISING_GOAL} />
+
               {/* Donations Table Card */}
               <div className="rounded-3xl border border-stone-200/80 bg-white p-6 shadow-xs">
                 {/* Search & Filter Toolbar */}
@@ -7720,35 +7724,57 @@ export default function AdminDashboard() {
       )}
 
       {/* 7. Status Breakdown Modal */}
-      {showPieChart && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 text-center border border-stone-200">
-            <h3 className="font-serif font-bold text-xl text-[#1b2b25]">
-              Donations Status Breakdown
-            </h3>
-            <div className="my-6 space-y-3 text-xs">
-              <div className="flex justify-between p-3 rounded-xl bg-emerald-50 text-emerald-800 font-bold">
-                <span>Completed Donations</span>
-                <span>{stats.completed}</span>
+      {showPieChart && (() => {
+        const total = Math.max(1, stats.completed + stats.pending + stats.failed);
+        const completedDeg = Math.round((stats.completed / total) * 360);
+        const pendingDeg = Math.round((stats.pending / total) * 360);
+        const donutStyle =
+          stats.completed + stats.pending + stats.failed === 0
+            ? { background: "#e7e5e4" }
+            : {
+                background: `conic-gradient(#10b981 0deg ${completedDeg}deg, #f59e0b ${completedDeg}deg ${
+                  completedDeg + pendingDeg
+                }deg, #f43f5e ${completedDeg + pendingDeg}deg 360deg)`,
+              };
+        return (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
+            <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 text-center border border-stone-200">
+              <h3 className="font-serif font-bold text-xl text-[#1b2b25]">
+                Donations Status Breakdown
+              </h3>
+
+              {/* Visual Donut Gauge */}
+              <div className="relative w-36 h-36 mx-auto my-5 rounded-full flex items-center justify-center" style={donutStyle}>
+                <div className="w-24 h-24 rounded-full bg-white flex flex-col items-center justify-center shadow-inner">
+                  <span className="text-[10px] font-bold uppercase text-stone-400">Verified</span>
+                  <span className="text-lg font-black text-[#1b2b25]">{stats.completed}</span>
+                </div>
               </div>
-              <div className="flex justify-between p-3 rounded-xl bg-amber-50 text-amber-800 font-bold">
-                <span>Pending Donations</span>
-                <span>{stats.pending}</span>
+
+              <div className="mb-6 space-y-2.5 text-xs">
+                <div className="flex justify-between p-3 rounded-xl bg-emerald-50 text-emerald-800 font-bold">
+                  <span>Completed Donations</span>
+                  <span>{stats.completed}</span>
+                </div>
+                <div className="flex justify-between p-3 rounded-xl bg-amber-50 text-amber-800 font-bold">
+                  <span>Pending Donations</span>
+                  <span>{stats.pending}</span>
+                </div>
+                <div className="flex justify-between p-3 rounded-xl bg-rose-50 text-rose-800 font-bold">
+                  <span>Failed Transactions</span>
+                  <span>{stats.failed}</span>
+                </div>
               </div>
-              <div className="flex justify-between p-3 rounded-xl bg-rose-50 text-rose-800 font-bold">
-                <span>Failed Transactions</span>
-                <span>{stats.failed}</span>
-              </div>
+              <button
+                onClick={() => setShowPieChart(false)}
+                className="w-full py-2.5 rounded-xl bg-[#1b2b25] text-white font-bold text-xs cursor-pointer"
+              >
+                Close
+              </button>
             </div>
-            <button
-              onClick={() => setShowPieChart(false)}
-              className="w-full py-2.5 rounded-xl bg-[#1b2b25] text-white font-bold text-xs"
-            >
-              Close
-            </button>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* 8. Edit Admission Application Modal */}
       {editingAdmission && (

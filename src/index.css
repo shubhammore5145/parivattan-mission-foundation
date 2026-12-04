@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -136,6 +136,23 @@
 .admin-dashboard-app aside,
 .admin-dashboard-app main {
   font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+}
+
+.campaign-clean,
+.campaign-clean h1,
+.campaign-clean h2,
+.campaign-clean h3,
+.campaign-clean h4,
+.campaign-clean h5,
+.campaign-clean h6,
+.campaign-clean p,
+.campaign-clean span,
+.campaign-clean a,
+.campaign-clean button,
+.campaign-clean input,
+.campaign-clean label {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+  letter-spacing: normal;
 }
 
 @layer components {
@@ -469,4 +486,4 @@
     border: 2px solid #24312d !important;
     page-break-inside: avoid !important;
   }
-}
+}

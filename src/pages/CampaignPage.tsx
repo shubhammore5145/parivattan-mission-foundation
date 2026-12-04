@@ -421,7 +421,7 @@ export const CampaignPage: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#faf8f4] text-[#1b2b25] selection:bg-amber-200 selection:text-[#0c2348] font-sans antialiased overflow-x-hidden pb-24 lg:pb-0">
+    <div className="campaign-clean min-h-screen bg-[#faf8f4] text-[#1b2b25] selection:bg-amber-200 selection:text-[#0c2348] font-sans antialiased overflow-x-hidden pb-24 lg:pb-0">
       {/* ============================================================ */}
       {/* 1. TOP 4–6 DEC LIVE TIMER BAR & STICKY NAVIGATION HEADER     */}
       {/* ============================================================ */}
@@ -542,7 +542,7 @@ export const CampaignPage: React.FC = () => {
                     ? CAMPAIGN_CONFIG.tagline
                     : '|| Transformation Through Education, Equality Through Transformation ||'}
                 </p>
-                <h1 className="text-2xl sm:text-4xl font-serif font-bold text-white mt-1.5 leading-tight">
+                <h1 className="text-2xl sm:text-4xl font-extrabold text-white mt-1.5 leading-tight tracking-tight">
                   Be Shahu, Build Ambedkar
                 </h1>
                 <p className="text-xs sm:text-sm text-amber-200 font-medium mt-1">
@@ -850,11 +850,11 @@ export const CampaignPage: React.FC = () => {
               <span className="text-xs font-bold text-amber-800 uppercase tracking-wider">
                 {isMr ? 'शिक्षणातून उद्याचा बदल घडवूया' : 'Transforming Tomorrow Through Education'}
               </span>
-              <h2 className="text-xl sm:text-2xl font-serif font-bold text-[#0c2348] mt-0.5">
+              <h2 className="text-xl sm:text-2xl font-extrabold text-[#0c2348] mt-0.5 tracking-tight">
                 {isMr ? 'आमचे ५ शैक्षणिक उपक्रम' : 'Our 5 Educational Initiatives'}
               </h2>
             </div>
-            <p className="text-xs text-stone-600">
+            <p className="text-xs sm:text-sm text-stone-600">
               {isMr
                 ? 'तुमची मदत थेट या उपक्रमांतील विद्यार्थ्यांपर्यंत पोहोचते.'
                 : 'Your contribution goes directly to students under these 5 programs.'}
@@ -867,29 +867,31 @@ export const CampaignPage: React.FC = () => {
               return (
                 <div
                   key={item.id}
-                  className="rounded-2xl bg-white border border-stone-200 p-4 sm:p-5 flex sm:flex-col justify-between gap-3.5 shadow-2xs hover:border-amber-400 transition"
+                  className="rounded-2xl bg-white border border-stone-200 p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-2xs hover:border-amber-400 transition"
                 >
-                  <div className="flex sm:block items-start gap-3">
-                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0 sm:mb-3">
-                      <Icon size={20} />
+                  <div className="space-y-2.5">
+                    <div className="flex sm:block items-center gap-3">
+                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0 sm:mb-3">
+                        <Icon size={20} />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-[15px] sm:text-base text-[#0c2348] leading-snug">
+                          {item.title}
+                        </h3>
+                        <p className="text-xs text-stone-500 font-medium">
+                          {item.subtitle}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="font-bold text-sm sm:text-base text-[#0c2348] leading-snug">
-                        {item.title}
-                      </h3>
-                      <p className="text-[11px] text-stone-500 font-medium mb-1">
-                        {item.subtitle}
-                      </p>
-                      <p className="text-xs text-stone-600 leading-relaxed">
-                        {item.description}
-                      </p>
-                    </div>
+                    <p className="text-[13px] sm:text-xs text-stone-600 leading-relaxed">
+                      {item.description}
+                    </p>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => handleOpenCheckout(item.suggestedAmount, item.id)}
-                    className="sm:w-full shrink-0 self-end sm:self-stretch min-h-[40px] px-3.5 py-2 rounded-xl bg-stone-50 hover:bg-[#0c2348] text-[#0c2348] hover:text-white border border-stone-200 font-bold text-xs flex items-center justify-center gap-1 transition cursor-pointer"
+                    className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-stone-50 hover:bg-[#0c2348] text-[#0c2348] hover:text-white border border-stone-200 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
                   >
                     <span>
                       {isMr ? 'मदत' : 'Sponsor'} ₹{item.suggestedAmount.toLocaleString('en-IN')}
@@ -907,7 +909,7 @@ export const CampaignPage: React.FC = () => {
         {/* ============================================================ */}
         <section className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="space-y-1.5">
-            <h3 className="text-base sm:text-lg font-serif font-bold text-[#0c2348]">
+            <h3 className="text-base sm:text-lg font-extrabold text-[#0c2348]">
               {isMr ? 'शंका किंवा सहकार्य हवे असल्यास संपर्क साधा' : 'Need Help or Want to Partner?'}
             </h3>
             <p className="text-xs sm:text-sm text-stone-600">
