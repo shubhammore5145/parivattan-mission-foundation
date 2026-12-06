@@ -1634,7 +1634,10 @@ export const getVisitorStats = async (forceFresh = false): Promise<VisitorStats>
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3500);
-    const res = await fetch("/api/visitors", { signal: controller.signal });
+    const res = await fetch(`/api/visitors?_t=${Date.now()}`, {
+      signal: controller.signal,
+      cache: "no-store",
+    });
     clearTimeout(timeoutId);
 
     if (res.ok) {
@@ -1677,8 +1680,9 @@ export const getVisitorsForDate = async (targetDate: Date | string): Promise<num
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3500);
-    const res = await fetch(`/api/visitors?date=${dateFormatted}`, {
+    const res = await fetch(`/api/visitors?date=${dateFormatted}&_t=${Date.now()}`, {
       signal: controller.signal,
+      cache: "no-store",
     });
     clearTimeout(timeoutId);
     if (res.ok) {

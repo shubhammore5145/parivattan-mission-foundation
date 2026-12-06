@@ -788,13 +788,12 @@ export async function handleAdmissionsRequest(req, res) {
         );
       }
 
-      // General listing (returns all admissions with complete documents and files)
+      // General listing (always bypass Edge CDN cache so live updates reflect immediately)
       const isFresh = parsedUrl.searchParams.get("fresh") === "true";
-      if (!isFresh && !isFull) {
-        res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
-      } else {
-        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-      }
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+      res.setHeader("CDN-Cache-Control", "no-store");
+      res.setHeader("Vercel-CDN-Cache-Control", "no-store");
+      res.setHeader("Pragma", "no-cache");
       const admissions = await getAdmissionsFromMongo({}, { full: isFull, fresh: isFresh });
       res.statusCode = 200;
       return res.end(
