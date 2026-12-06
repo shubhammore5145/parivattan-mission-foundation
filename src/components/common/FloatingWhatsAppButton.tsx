@@ -13,12 +13,6 @@ export const FloatingWhatsAppButton: React.FC = () => {
     return null;
   }
 
-  // On the mobile campaign landing page, a fixed Donate bar occupies the bottom dock
-  const isCampaignMobileDock =
-    location.pathname === "/" ||
-    location.pathname === "/campaign" ||
-    location.pathname === "/campaigns";
-
   const message = encodeURIComponent(
     "Hello Parivattan Mission Foundation, I would like to inquire about admissions."
   );
@@ -30,9 +24,7 @@ export const FloatingWhatsAppButton: React.FC = () => {
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Chat with Admissions on WhatsApp (+91 9226345875)"
-        className={`${
-          isCampaignMobileDock ? "hidden lg:flex" : "flex"
-        } fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-[99] w-14 h-14 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white items-center justify-center shadow-[0_8px_30px_rgba(37,211,102,0.45)] hover:shadow-2xl hover:scale-110 active:scale-95 transition-all duration-300 group cursor-pointer border-2 border-white/80`}
+        className="flex fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-[99] w-14 h-14 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white items-center justify-center shadow-[0_8px_30px_rgba(37,211,102,0.45)] hover:shadow-2xl hover:scale-110 active:scale-95 transition-all duration-300 group cursor-pointer border-2 border-white/80"
         title="Chat with Admissions on WhatsApp: +91 9226345875"
       >
         <span className="sr-only">Chat with Admissions on WhatsApp</span>

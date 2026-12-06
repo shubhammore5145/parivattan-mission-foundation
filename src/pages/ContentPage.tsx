@@ -64,7 +64,7 @@ export default function ContentPage() {
               Equipping rural youth in Maharashtra with high-demand global skills: certified Japanese, German, practical software programming, and international university pathways.
             </p>
           </div>
-          <div className="rounded-3xl border border-[#e2e5dc] bg-white p-7 shadow-xs">
+           <div className="rounded-3xl border border-[#e2e5dc] bg-white p-7 shadow-xs">
             <span className="text-xs font-bold uppercase tracking-wider text-[#b5623b]">Trust & Governance</span>
             <h3 className="mt-2 text-2xl font-serif text-[#24312d]">Section 8 Non-Profit</h3>
             <p className="mt-3 text-sm text-[#65706a] leading-relaxed">

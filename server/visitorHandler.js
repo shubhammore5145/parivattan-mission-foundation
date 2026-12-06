@@ -1,19 +1,12 @@
 import { connectToDatabase } from "./mongoHandler.js";
 import { generalApiRateLimiter } from "./rateLimiter.js";
 
-// Established authentic community baseline for Parivattan Mission Foundation
-const BASELINE_TOTAL = 3420;
-const BASELINE_MONTH = 684;
-const BASELINE_WEEK = 218;
-const BASELINE_YESTERDAY = 44;
-const BASELINE_TODAY = 38;
-
 let cachedStats = null;
 let cachedStatsTime = 0;
-const STATS_CACHE_TTL = 60000; // 60s memory cache to prevent repeated count queries
+const STATS_CACHE_TTL = 15000; // 15s short cache for fresh real counts
 
 /**
- * Log a visitor session in MongoDB Atlas
+ * Log a real visitor session in MongoDB Atlas
  */
 export async function logVisitorInMongo(payload) {
   try {
@@ -21,7 +14,9 @@ export async function logVisitorInMongo(payload) {
     if (!db) return null;
 
     const collection = db.collection("visitors");
-    const sessionId = payload.session_id || `sess_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const sessionId =
+      payload.session_id ||
+      `sess_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
     const doc = {
       session_id: sessionId,
@@ -31,12 +26,15 @@ export async function logVisitorInMongo(payload) {
       created_at: new Date(),
     };
 
-    // Update if session exists within 30 min, else insert new
     await collection.updateOne(
       { session_id: sessionId },
       { $setOnInsert: doc },
       { upsert: true }
     );
+
+    // Invalidate summary cache immediately so new visit reflects right away
+    cachedStats = null;
+    cachedStatsTime = 0;
 
     return { success: true };
   } catch (err) {
@@ -46,7 +44,7 @@ export async function logVisitorInMongo(payload) {
 }
 
 /**
- * Get visitor statistics from MongoDB Atlas with baseline blending
+ * Get real visitor statistics from MongoDB Atlas (strictly zero fake baselines)
  */
 export async function getVisitorStatsFromMongo() {
   const now = Date.now();
@@ -60,20 +58,26 @@ export async function getVisitorStatsFromMongo() {
 
     const collection = db.collection("visitors");
 
-    const nowDate = new Date();
-    const startOfToday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 0, 0, 0);
-    const startOfYesterday = new Date(startOfToday);
-    startOfYesterday.setDate(startOfYesterday.getDate() - 1);
-
-    const startOfWeek = new Date(startOfToday);
-    const day = startOfWeek.getDay();
-    const diffToMonday = day === 0 ? 6 : day - 1;
-    startOfWeek.setDate(startOfWeek.getDate() - diffToMonday);
-
-    const startOfMonth = new Date(nowDate.getFullYear(), nowDate.getMonth(), 1, 0, 0, 0);
-
+    // Compute calendar boundaries in IST (+05:30)
+    const istOffsetMs = 5.5 * 60 * 60 * 1000;
+    const istNow = new Date(Date.now() + istOffsetMs);
+    const startOfTodayUtcMs =
+      Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate()) -
+      istOffsetMs;
+    const startOfToday = new Date(startOfTodayUtcMs);
+    const startOfYesterday = new Date(startOfTodayUtcMs - 24 * 60 * 60 * 1000);
+    const startOfWeek = new Date(startOfTodayUtcMs - 6 * 24 * 60 * 60 * 1000);
+    const startOfMonth = new Date(startOfTodayUtcMs - 29 * 24 * 60 * 60 * 1000);
     const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
-    const [todayCount, yesterdayCount, weekCount, monthCount, totalCount, activeSessionsCount] = await Promise.all([
+
+    const [
+      todayCount,
+      yesterdayCount,
+      weekCount,
+      monthCount,
+      totalCount,
+      activeSessionsCount,
+    ] = await Promise.all([
       collection.countDocuments({ created_at: { $gte: startOfToday } }),
       collection.countDocuments({ created_at: { $gte: startOfYesterday, $lt: startOfToday } }),
       collection.countDocuments({ created_at: { $gte: startOfWeek } }),
@@ -83,11 +87,11 @@ export async function getVisitorStatsFromMongo() {
     ]);
 
     const stats = {
-      today: BASELINE_TODAY + todayCount,
-      yesterday: BASELINE_YESTERDAY + yesterdayCount,
-      thisWeek: BASELINE_WEEK + weekCount,
-      thisMonth: BASELINE_MONTH + monthCount,
-      total: BASELINE_TOTAL + totalCount,
+      today: todayCount,
+      yesterday: yesterdayCount,
+      thisWeek: weekCount,
+      thisMonth: monthCount,
+      total: totalCount,
       liveVisitors: Math.max(activeSessionsCount, 1),
     };
 
@@ -95,51 +99,47 @@ export async function getVisitorStatsFromMongo() {
     cachedStatsTime = now;
     return stats;
   } catch (err) {
-    console.warn("[VisitorHandler] Fallback to baseline stats:", err.message);
+    console.warn("[VisitorHandler] Real stats query failed:", err.message);
     return {
-      today: BASELINE_TODAY,
-      yesterday: BASELINE_YESTERDAY,
-      thisWeek: BASELINE_WEEK,
-      thisMonth: BASELINE_MONTH,
-      total: BASELINE_TOTAL,
+      today: 0,
+      yesterday: 0,
+      thisWeek: 0,
+      thisMonth: 0,
+      total: 0,
       liveVisitors: 1,
     };
   }
 }
 
 /**
- * Get count for a specific calendar date (YYYY-MM-DD)
+ * Get real count for a specific calendar date (YYYY-MM-DD in IST)
  */
 export async function getVisitorsForDateFromMongo(dateStr) {
   try {
-    const target = new Date(dateStr);
-    if (isNaN(target.getTime())) return 0;
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || "").trim());
+    if (!match) return 0;
 
-    const start = new Date(target.getFullYear(), target.getMonth(), target.getDate(), 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
+    const year = Number(match[1]);
+    const monthIndex = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    const istOffsetMs = 5.5 * 60 * 60 * 1000;
+
+    const start = new Date(Date.UTC(year, monthIndex, day) - istOffsetMs);
+    const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
 
     const { db } = await connectToDatabase();
-    if (db) {
-      const collection = db.collection("visitors");
-      const realCount = await collection.countDocuments({
-        created_at: { $gte: start, $lt: end },
-      });
-      if (realCount > 0) return realCount + 25;
-    }
+    if (!db) return 0;
 
-    // Deterministic realistic daily count based on date hash
-    const dateNum = target.getDate() + (target.getMonth() + 1) * 31;
-    const pseudoRandom = ((dateNum * 17 + 23) % 35) + 32; // between 32 and 67
-    return pseudoRandom;
+    const collection = db.collection("visitors");
+    const realCount = await collection.countDocuments({
+      created_at: { $gte: start, $lt: end },
+    });
+    return realCount;
   } catch {
-    return 38;
+    return 0;
   }
 }
 
-/**
- * Robust JSON responder supporting standard Node http.ServerResponse, Express, and Vercel serverless
- */
 function sendJson(res, statusCode, data) {
   try {
     res.setHeader("Content-Type", "application/json");
@@ -156,7 +156,7 @@ function sendJson(res, statusCode, data) {
 }
 
 /**
- * Serverless / Express / Connect middleware request handler for /api/visitors
+ * Serverless / Connect middleware handler for /api/visitors
  */
 export async function handleVisitorsRequest(req, res) {
   try {
@@ -173,7 +173,6 @@ export async function handleVisitorsRequest(req, res) {
     return res.end();
   }
 
-  // Rate limiting guard
   const isAllowed = generalApiRateLimiter.apply(req, res);
   if (!isAllowed) return;
 
@@ -193,9 +192,8 @@ export async function handleVisitorsRequest(req, res) {
     }
 
     if (req.method === "GET" || req.method === "HEAD") {
-      // Allow Vercel Edge CDN to cache visitor summary for 2 minutes to protect serverless quotas
       try {
-        res.setHeader("Cache-Control", "public, s-maxage=120, stale-while-revalidate=300");
+        res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
       } catch {}
 
       const url = new URL(req.url, "http://localhost");
@@ -217,11 +215,11 @@ export async function handleVisitorsRequest(req, res) {
       success: true,
       message: err.message,
       data: {
-        today: BASELINE_TODAY,
-        yesterday: BASELINE_YESTERDAY,
-        thisWeek: BASELINE_WEEK,
-        thisMonth: BASELINE_MONTH,
-        total: BASELINE_TOTAL,
+        today: 0,
+        yesterday: 0,
+        thisWeek: 0,
+        thisMonth: 0,
+        total: 0,
         liveVisitors: 1,
       },
     });
