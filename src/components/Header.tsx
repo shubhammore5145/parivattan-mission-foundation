@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ChevronDown, Menu, X, GraduationCap, Home, BookOpen, UserCheck, Phone, Camera, ArrowRight, MessageCircle } from 'lucide-react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import CampaignTopTimerBar from '@/components/common/CampaignTopTimerBar';
-import { LanguageTogglePill } from '@/context/LanguageContext';
 
 const Header = () => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -50,11 +48,11 @@ const Header = () => {
     window.open('/admin', '_blank');
   };
 
-  // Handle navigation - if on homepage (/home), scroll to section; if on other page, navigate to /home first
+  // Handle navigation - if on homepage (/), scroll to section; if on other page, navigate to / first
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, sectionId: string) => {
     e.preventDefault();
     
-    if (location.pathname === '/home') {
+    if (location.pathname === '/') {
       // On homepage, just scroll to section
       const element = document.getElementById(sectionId);
       if (element) {
@@ -62,17 +60,17 @@ const Header = () => {
       }
     } else {
       // On other pages, navigate to homepage with hash
-      navigate('/home#' + sectionId);
+      navigate('/#' + sectionId);
     }
     setMobileMenuOpen(false);
   };
 
   const handleHomeClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
-    if (location.pathname === '/home') {
+    if (location.pathname === '/') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
-      navigate('/home');
+      navigate('/');
     }
     setMobileMenuOpen(false);
   };
@@ -95,10 +93,9 @@ const Header = () => {
         `
       }
     >
-      <CampaignTopTimerBar />
       <div className={`container mx-auto flex max-w-7xl items-center justify-between gap-5 px-4 transition-all duration-300 ${isScrolled ? "py-2" : "py-2.5 sm:py-3.5"}`}>
         <a 
-          href="/home" 
+          href="/" 
           className="flex items-center bg-white px-2 py-1 rounded-xl shadow-xs transition-all hover:opacity-95" 
           onClick={handleHomeClick}
         >
@@ -112,7 +109,7 @@ const Header = () => {
         {/* Desktop Navigation */}
         <nav className="hidden items-center gap-3 lg:flex xl:gap-5">
           <a 
-            href="/home" 
+            href="/" 
             onClick={handleHomeClick}
             className={`nav-item whitespace-nowrap text-sm font-medium transition-colors cursor-pointer ${isScrolled ? 'text-[#24312d] hover:text-[#b5623b]' : 'text-white hover:text-[#f2c5a8]'}`}
           >
@@ -135,16 +132,6 @@ const Header = () => {
             className={`nav-item whitespace-nowrap text-sm font-medium transition-colors cursor-pointer ${isScrolled ? 'text-[#24312d] hover:text-[#b5623b]' : 'text-white hover:text-[#f2c5a8]'}`}
           >
             Courses
-          </Link>
-          <Link 
-            to="/campaign"
-            className={`nav-item whitespace-nowrap text-sm font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${isScrolled ? 'text-amber-700 hover:text-amber-800' : 'text-amber-300 hover:text-white'}`}
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse inline-block" />
-            <span>Campaign</span>
-            <span className="rounded-full bg-emerald-500 text-stone-950 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider leading-none">
-              Live
-            </span>
           </Link>
           <div className="group relative">
             <button type="button" className={`flex items-center gap-1 whitespace-nowrap nav-item text-sm font-medium ${isScrolled ? 'text-[#24312d] hover:text-[#b5623b]' : 'text-white hover:text-[#f2c5a8]'}`}>
@@ -203,25 +190,21 @@ const Header = () => {
           >
             Apply for Admission
           </Link>
-          <LanguageTogglePill variant={isScrolled ? 'light' : 'dark'} className="ml-1" />
         </nav>
 
-        {/* Mobile Right Controls (Language Switch + Menu) */}
-        <div className="lg:hidden flex items-center gap-1.5">
-          <LanguageTogglePill variant={isScrolled ? 'light' : 'dark'} />
-          <button
-            onClick={() => setMobileMenuOpen(true)}
-            className={`rounded-xl px-2.5 py-1.5 transition-all flex items-center gap-1.5 font-bold text-xs ${
-              isScrolled
-                ? 'text-[#24312d] bg-stone-100 border border-stone-200 hover:bg-stone-200 shadow-2xs'
-                : 'text-white bg-black/40 backdrop-blur-md border border-white/25 hover:bg-black/60'
-            }`}
-            aria-label="Open menu"
-          >
-            <Menu size={20} />
-            <span>Menu</span>
-          </button>
-        </div>
+        {/* Mobile Menu Button (Top Right) */}
+        <button
+          onClick={() => setMobileMenuOpen(true)}
+          className={`lg:hidden rounded-xl px-2.5 py-1.5 transition-all flex items-center gap-1.5 font-bold text-xs ${
+            isScrolled
+              ? 'text-[#24312d] bg-stone-100 border border-stone-200 hover:bg-stone-200 shadow-2xs'
+              : 'text-white bg-black/40 backdrop-blur-md border border-white/25 hover:bg-black/60'
+          }`}
+          aria-label="Open menu"
+        >
+          <Menu size={20} />
+          <span>Menu</span>
+        </button>
       </div>
     </header>
 
@@ -240,7 +223,7 @@ const Header = () => {
         >
           {/* Drawer Header */}
           <div className="flex items-center justify-between p-4 sm:p-5 border-b border-stone-200/80 bg-[#fbfaf7] shrink-0">
-            <a href="/home" onClick={handleHomeClick} className="flex items-center gap-2.5">
+            <a href="/" onClick={handleHomeClick} className="flex items-center gap-2.5">
               <img
                 className="h-8 sm:h-9 w-auto object-contain rounded"
                 src="/img/parivattanE.png"
@@ -323,24 +306,12 @@ const Header = () => {
               </span>
 
               <a
-                href="/home"
+                href="/"
                 onClick={handleHomeClick}
                 className="py-2.5 px-3 text-sm font-semibold text-[#24312d] hover:bg-stone-50 rounded-xl transition flex items-center justify-between"
               >
                 <span>Home</span>
               </a>
-
-              <Link
-                to="/campaign"
-                onClick={() => setMobileMenuOpen(false)}
-                className="py-2.5 px-3 text-sm font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 rounded-xl transition flex items-center justify-between"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Be Shahu, Build Ambedkar</span>
-                </div>
-                <span className="text-[10px] bg-emerald-500 text-stone-950 font-extrabold px-2 py-0.5 rounded-full uppercase">Live</span>
-              </Link>
 
               <Link
                 to="/courses"

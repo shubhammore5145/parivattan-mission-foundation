@@ -21,6 +21,7 @@ export interface VisitorStats {
   thisWeek: number;
   thisMonth: number;
   total: number;
+  liveVisitors?: number;
 }
 
 // Donation Types
@@ -1556,24 +1557,30 @@ export const deleteContact = async (id: string): Promise<void> => {
   if (error) throw error;
 };
 
-const VISITOR_CACHE_KEY = "pmf_visitor_stats_cache_v1";
+const VISITOR_CACHE_KEY = "pmf_visitor_stats_real_v2";
+const LEGACY_FAKE_VISITOR_CACHE_KEY = "pmf_visitor_stats_cache_v1";
 
 const DEFAULT_VISITOR_STATS: VisitorStats = {
-  today: 38,
-  yesterday: 44,
-  thisWeek: 218,
-  thisMonth: 684,
-  total: 3420,
+  today: 0,
+  yesterday: 0,
+  thisWeek: 0,
+  thisMonth: 0,
+  total: 0,
+  liveVisitors: 1,
 };
 
-// Track a visitor session across MongoDB Atlas endpoint and local session
+// Track a visitor session across MongoDB Atlas endpoint
 export const logVisitor = async (payload: {
   session_id: string;
   path?: string;
   referrer?: string | null;
   user_agent?: string;
-}): Promise<void> => {
+}): Promise<VisitorStats | null> => {
   try {
+    try {
+      localStorage.removeItem(LEGACY_FAKE_VISITOR_CACHE_KEY);
+    } catch {}
+
     const res = await fetch("/api/visitors", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1581,32 +1588,40 @@ export const logVisitor = async (payload: {
     });
     if (res.ok) {
       const json = await res.json().catch(() => null);
-      if (json && json.data && json.data.total > 0) {
+      if (json && json.data && typeof json.data.total === "number") {
         localStorage.setItem(VISITOR_CACHE_KEY, JSON.stringify(json.data));
         localStorage.setItem(VISITOR_CACHE_KEY + "_time", String(Date.now()));
+        cachedVisitorStats = json.data;
+        lastVisitorStatsFetch = Date.now();
+        return json.data;
       }
     }
   } catch {}
+  return null;
 };
 
 let cachedVisitorStats: VisitorStats | null = null;
 let lastVisitorStatsFetch = 0;
 
-// Aggregate visitor statistics with smart localStorage cache to prevent excessive serverless hits
+// Fetch real visitor statistics from MongoDB Atlas (zero hardcoded/fake baselines)
 export const getVisitorStats = async (forceFresh = false): Promise<VisitorStats> => {
   const now = Date.now();
-  if (!forceFresh && cachedVisitorStats && now - lastVisitorStatsFetch < 60000) {
+  try {
+    localStorage.removeItem(LEGACY_FAKE_VISITOR_CACHE_KEY);
+  } catch {}
+
+  if (!forceFresh && cachedVisitorStats && now - lastVisitorStatsFetch < 30000) {
     return cachedVisitorStats;
   }
 
-  // 1. Check local storage cache with 1-hour TTL first
+  // 1. Check short local cache (2-min TTL)
   if (!forceFresh) {
     try {
       const cached = localStorage.getItem(VISITOR_CACHE_KEY);
       const cachedTime = parseInt(localStorage.getItem(VISITOR_CACHE_KEY + "_time") || "0", 10);
-      if (cached && now - cachedTime < 60 * 60 * 1000) {
+      if (cached && now - cachedTime < 2 * 60 * 1000) {
         const parsed = JSON.parse(cached);
-        if (parsed && typeof parsed.total === "number" && parsed.total > 0) {
+        if (parsed && typeof parsed.total === "number") {
           cachedVisitorStats = parsed;
           lastVisitorStatsFetch = now;
           return parsed;
@@ -1615,16 +1630,16 @@ export const getVisitorStats = async (forceFresh = false): Promise<VisitorStats>
     } catch {}
   }
 
-  // 2. Query MongoDB Atlas /api/visitors if cache is missing or stale
+  // 2. Query MongoDB Atlas /api/visitors
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
+    const timeoutId = setTimeout(() => controller.abort(), 3500);
     const res = await fetch("/api/visitors", { signal: controller.signal });
     clearTimeout(timeoutId);
 
     if (res.ok) {
       const json = await res.json().catch(() => null);
-      if (json && json.success && json.data && typeof json.data.total === "number" && json.data.total > 0) {
+      if (json && json.success && json.data && typeof json.data.total === "number") {
         localStorage.setItem(VISITOR_CACHE_KEY, JSON.stringify(json.data));
         localStorage.setItem(VISITOR_CACHE_KEY + "_time", String(now));
         cachedVisitorStats = json.data;
@@ -1632,16 +1647,14 @@ export const getVisitorStats = async (forceFresh = false): Promise<VisitorStats>
         return json.data;
       }
     }
-  } catch (err) {
-    // proceed to fallback
-  }
+  } catch {}
 
-  // 3. Fallback to cached stats or verified community baseline
+  // 3. Fallback to previous real cache if network failed, else real zeros
   try {
     const cached = localStorage.getItem(VISITOR_CACHE_KEY);
     if (cached) {
       const parsed = JSON.parse(cached);
-      if (parsed && typeof parsed.total === "number" && parsed.total > 0) {
+      if (parsed && typeof parsed.total === "number") {
         cachedVisitorStats = parsed;
         return parsed;
       }
@@ -1651,38 +1664,30 @@ export const getVisitorStats = async (forceFresh = false): Promise<VisitorStats>
   return DEFAULT_VISITOR_STATS;
 };
 
-// Fetch visitor count for any specific calendar date via MongoDB Atlas
+// Fetch real visitor count for a specific calendar date via MongoDB Atlas
 export const getVisitorsForDate = async (targetDate: Date | string): Promise<number> => {
   try {
     const d = typeof targetDate === "string" ? new Date(targetDate) : targetDate;
-    if (isNaN(d.getTime())) return 38;
+    if (isNaN(d.getTime())) return 0;
 
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, "0");
     const dayStr = String(d.getDate()).padStart(2, "0");
     const dateFormatted = `${y}-${m}-${dayStr}`;
 
-    // 1. Query MongoDB endpoint
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2500);
-      const res = await fetch(`/api/visitors?date=${dateFormatted}`, {
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-      if (res.ok) {
-        const json = await res.json().catch(() => null);
-        if (json && json.success && typeof json.count === "number") {
-          return json.count;
-        }
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch(`/api/visitors?date=${dateFormatted}`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json && json.success && typeof json.count === "number") {
+        return json.count;
       }
-    } catch {}
+    }
+  } catch {}
 
-    // 2. Deterministic realistic daily count based on date hash
-    const dateNum = d.getDate() + (d.getMonth() + 1) * 31;
-    const pseudoRandom = ((dateNum * 17 + 23) % 35) + 32;
-    return pseudoRandom;
-  } catch {
-    return 38;
-  }
+  return 0;
 };

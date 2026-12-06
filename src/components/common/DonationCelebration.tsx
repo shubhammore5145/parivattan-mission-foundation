@@ -1,7 +1,6 @@
 import React from 'react';
 import confetti from 'canvas-confetti';
 import { Check, Sparkles, Heart, MailCheck, Loader2, RefreshCw } from 'lucide-react';
-import { useLanguage } from '@/context/LanguageContext';
 
 /**
  * Fires a multi-stage celebratory fireworks & golden/tricolor confetti show
@@ -70,16 +69,9 @@ export const DonationCelebrationBanner: React.FC<DonationCelebrationBannerProps>
   emailStatus = 'idle',
   onResendEmail,
   variant = 'dark',
-  subtitle,
+  subtitle = 'Official Donation Receipt',
 }) => {
-  const { lang } = useLanguage();
-  const isMr = lang === 'mr';
   const isDark = variant === 'dark';
-  const resolvedSubtitle =
-    subtitle ||
-    (isMr
-      ? 'Be Shahu, Build Ambedkar • अधिकृत देणगी पावती'
-      : 'Be Shahu, Build Ambedkar • Official Donation Receipt');
 
   return (
     <div className="relative text-center mb-4 pt-2 overflow-hidden">
@@ -146,23 +138,17 @@ export const DonationCelebrationBanner: React.FC<DonationCelebrationBannerProps>
         </div>
       </div>
 
-      {/* Marathi + English Celebratory Headline */}
+      {/* Celebratory Headline */}
       <div className="pmf-pop-in inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-500 text-[11px] font-bold mb-1.5">
         <Sparkles size={12} />
-        <span>
-          {isMr
-            ? `मनःपूर्वक आभार, ${donorName}!`
-            : `Thank You So Much, ${donorName}!`}
-        </span>
+        <span>Thank You So Much, {donorName}!</span>
       </div>
 
       <h3 className={`text-xl font-black tracking-tight ${isDark ? 'text-white' : 'text-[#1b2b25]'}`}>
-        {isMr
-          ? `₹${amount.toLocaleString('en-IN')} देणगी यशस्वी!`
-          : `₹${amount.toLocaleString('en-IN')} Donation Verified!`}
+        ₹{amount.toLocaleString('en-IN')} Donation Verified!
       </h3>
       <p className={`text-xs mt-0.5 ${isDark ? 'text-amber-300' : 'text-emerald-700 font-semibold'}`}>
-        {resolvedSubtitle}
+        {subtitle}
       </p>
 
       {/* Live Email Confirmation Status Pill */}
@@ -186,44 +172,30 @@ export const DonationCelebrationBanner: React.FC<DonationCelebrationBannerProps>
             {emailStatus === 'sending' ? (
               <>
                 <Loader2 size={12} className="animate-spin" />
-                <span>
-                  {isMr
-                    ? `${donorEmail} वर रसीद पाठवत आहे...`
-                    : `Sending receipt email to ${donorEmail}...`}
-                </span>
+                <span>Sending receipt email to {donorEmail}...</span>
               </>
             ) : emailStatus === 'sent' ? (
               <>
                 <MailCheck size={13} />
-                <span>
-                  {isMr
-                    ? `${donorEmail} वर अधिकृत रसीद पाठवली`
-                    : `Official receipt emailed to ${donorEmail}`}
-                </span>
+                <span>Official receipt emailed to {donorEmail}</span>
               </>
             ) : emailStatus === 'error' ? (
               <>
-                <span>
-                  {isMr ? 'ईमेल पाठवता आला नाही' : 'Could not confirm email'}
-                </span>
+                <span>Could not confirm email</span>
                 {onResendEmail && (
                   <button
                     type="button"
                     onClick={onResendEmail}
                     className="ml-1 underline inline-flex items-center gap-1 font-bold cursor-pointer"
                   >
-                    <RefreshCw size={10} /> {isMr ? 'पुन्हा प्रयत्न करा' : 'Retry'}
+                    <RefreshCw size={10} /> Retry
                   </button>
                 )}
               </>
             ) : (
               <>
                 <MailCheck size={13} />
-                <span>
-                  {isMr
-                    ? `${donorEmail} साठी रसीद रांगेत आहे`
-                    : `Receipt queued for ${donorEmail}`}
-                </span>
+                <span>Receipt queued for {donorEmail}</span>
               </>
             )}
           </div>

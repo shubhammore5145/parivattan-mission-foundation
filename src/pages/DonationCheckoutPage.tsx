@@ -39,7 +39,6 @@ import {
   triggerDonationCelebration,
   DonationCelebrationBanner,
 } from "@/components/common/DonationCelebration";
-import { useLanguage } from "@/context/LanguageContext";
 import { toast } from "sonner";
 
 interface UpcomingCause {
@@ -94,8 +93,6 @@ interface DonationReceiptData {
 }
 
 export default function DonationCheckoutPage() {
-  const { lang } = useLanguage();
-  const isMr = lang === "mr";
   const [searchParams] = useSearchParams();
 
   const [selectedCause, setSelectedCause] = useState<string>("general");
@@ -332,36 +329,23 @@ export default function DonationCheckoutPage() {
                 {/* Support Education Badge */}
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-[#e7eee8] px-3.5 py-1.5 text-xs font-semibold text-[#274536] border border-[#d4ded5] mb-5">
                   <Sparkles size={13} className="text-[#274536]" />
-                  <span>{isMr ? "शिक्षणाला पाठबळ द्या" : "Support Education"}</span>
+                  <span>Support Education</span>
                 </div>
 
                 <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold tracking-tight text-[#1b2b25] leading-[1.12]">
-                  {isMr ? (
-                    <>
-                      विद्यार्थ्यांचे <br />
-                      <span className="text-[#b5623b]">भविष्य उज्ज्वल करा.</span>
-                    </>
-                  ) : (
-                    <>
-                      Power a Learner&apos;s <br />
-                      <span className="text-[#b5623b]">Future Today.</span>
-                    </>
-                  )}
+                  Power a Learner&apos;s <br />
+                  <span className="text-[#b5623b]">Future Today.</span>
                 </h1>
 
                 {/* Subheading with Terracotta Left Accent */}
                 <div className="mt-4 border-l-[3px] border-[#b5623b] pl-3.5 py-0.5">
                   <p className="font-serif text-lg sm:text-xl font-bold text-[#1b2b25]">
-                    {isMr
-                      ? "शिक्षणातून परिवर्तन, परिवर्तनातून सशक्तीकरण."
-                      : "Transforming Lives Through Education & Skills."}
+                    Transforming Lives Through Education &amp; Skills.
                   </p>
                 </div>
 
                 <p className="mt-3.5 text-xs sm:text-sm text-[#5a6760] leading-relaxed max-w-xl">
-                  {isMr
-                    ? "तुमच्या योगदानामुळे ग्रामीण भागातील विद्यार्थ्यांना परदेशी भाषा, तंत्रज्ञान आणि उच्च शिक्षणाची संधी मिळते."
-                    : "Your contribution helps rural youth in Maharashtra get language coaching, coding literacy and university access."}
+                  Your contribution helps rural youth in Maharashtra get language coaching, coding literacy and university access.
                 </p>
               </div>
 
@@ -532,7 +516,7 @@ export default function DonationCheckoutPage() {
                             : "border-[#e8e4da] bg-[#fbfaf7] text-slate-600 hover:border-[#b5623b]/40"
                         }`}
                       >
-                        {isMr ? "एकवेळ देणगी (One-Time)" : "One-Time"}
+                        One-Time
                       </button>
 
                       <button
@@ -551,7 +535,7 @@ export default function DonationCheckoutPage() {
                             : "border-[#e8e4da] bg-[#fbfaf7] text-slate-600 hover:border-violet-400/40"
                         }`}
                       >
-                        {isMr ? "मासिक (Monthly)" : "Monthly Auto-Debit"}
+                        Monthly Auto-Debit
                       </button>
                     </div>
                   </div>
@@ -559,21 +543,11 @@ export default function DonationCheckoutPage() {
                   {/* Select Amount Header */}
                   <div>
                     <h2 className="text-2xl font-serif font-bold text-[#1b2b25]">
-                      {isMonthly
-                        ? isMr
-                          ? "मासिक योजना निवडा"
-                          : "Select Monthly Plan"
-                        : isMr
-                        ? "रक्कम निवडा"
-                        : "Select Amount"}
+                      {isMonthly ? "Select Monthly Plan" : "Select Amount"}
                     </h2>
                     <p className="mt-1 text-xs sm:text-sm text-[#65706a]">
                       {isMonthly
-                        ? isMr
-                          ? "मासिक देणगी रक्कम निवडा."
-                          : "Choose a monthly contribution plan."
-                        : isMr
-                        ? "विद्यार्थ्यांच्या शिक्षणासाठी रक्कम निवडा."
+                        ? "Choose a monthly contribution plan."
                         : "Choose an amount that helps create real change."}
                     </p>
 
@@ -650,12 +624,10 @@ export default function DonationCheckoutPage() {
                   {/* Your Details Header */}
                   <div className="mt-8 pt-6 border-t border-[#f0ece2]">
                     <h2 className="text-2xl font-serif font-bold text-[#1b2b25]">
-                      {isMr ? "तुमची माहिती" : "Your Details"}
+                      Your Details
                     </h2>
                     <p className="mt-1 text-xs sm:text-sm text-[#65706a]">
-                      {isMr
-                        ? "पावतीसाठी तुमचे नाव आणि मोबाईल नंबर टाका."
-                        : "Enter your details to receive the donation receipt."}
+                      Enter your details to receive the donation receipt.
                     </p>
 
                     <div className="mt-5 space-y-3.5">
@@ -669,7 +641,7 @@ export default function DonationCheckoutPage() {
                           type="text"
                           required
                           autoComplete="name"
-                          placeholder={isMr ? "पूर्ण नाव *" : "Full Name *"}
+                          placeholder="Full Name *"
                           value={fullName}
                           onChange={(e) => setFullName(e.target.value)}
                           className="w-full rounded-xl border border-[#e8e4da] bg-[#fbfaf7] pl-11 pr-4 py-3 text-base sm:text-sm text-[#1b2b25] placeholder:text-[#8b9690] outline-none transition focus:border-[#b5623b] focus:bg-white"
@@ -689,7 +661,7 @@ export default function DonationCheckoutPage() {
                             autoComplete="tel"
                             required
                             maxLength={13}
-                            placeholder={isMr ? "मोबाईल नंबर (10 अंकी) *" : "Mobile Number (10 digits) *"}
+                            placeholder="Mobile Number (10 digits) *"
                             value={phone}
                             onChange={(e) => {
                               let d = e.target.value.replace(/\D/g, "");
@@ -712,11 +684,7 @@ export default function DonationCheckoutPage() {
                             required={isMonthly}
                             placeholder={
                               isMonthly
-                                ? isMr
-                                  ? "ईमेल आयडी * (पावतीसाठी)"
-                                  : "Email Address * (for receipt)"
-                                : isMr
-                                ? "ईमेल आयडी (ऐच्छिक)"
+                                ? "Email Address * (for receipt)"
                                 : "Email Address (Optional)"
                             }
                             value={email}
