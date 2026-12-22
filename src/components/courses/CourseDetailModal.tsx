@@ -123,6 +123,11 @@ export default function CourseDetailModal({
                     <strong className="text-emerald-700">{batch.intakeLabel || "Limited Intake"}</strong>
                   </div>
                 </div>
+                {(batch.timeline || batch.startDate) && (
+                  <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                    <span>🗓 {batch.timeline || batch.startDate}</span>
+                  </div>
+                )}
               </div>
             ))}
           </div>

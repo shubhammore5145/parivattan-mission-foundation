@@ -6,6 +6,8 @@ export interface BatchSchedule {
   days: string; // e.g. "Monday, Wednesday & Friday"
   time: string; // e.g. "10:00 AM – 11:30 AM"
   duration: string; // e.g. "6 Months"
+  startDate?: string; // ISO YYYY-MM-DD e.g. "2027-01-01"
+  timeline?: string; // Human-readable timeline e.g. "Starts 1 Jan 2027"
   intake?: number; // e.g. 30
   intakeLabel?: string; // e.g. "30 Students"
   isLimitedSeats?: boolean;
@@ -111,6 +113,19 @@ export const INITIAL_LANGUAGE_COURSES: LanguageCourse[] = [
             days: "Monday, Wednesday & Friday",
             time: "7:00 PM – 8:30 PM",
             duration: "6 Months",
+            intake: 30,
+            intakeLabel: "30 Students",
+            isLimitedSeats: true,
+            badge: "Evening Batch",
+          },
+          {
+            id: "jp-n5-b2-evening",
+            name: "N5 B2 Batch",
+            days: "Monday, Wednesday & Friday",
+            time: "7:00 PM – 8:30 PM",
+            duration: "6 Months",
+            startDate: "2027-01-01",
+            timeline: "Starts 1 Jan 2027",
             intake: 30,
             intakeLabel: "30 Students",
             isLimitedSeats: true,
@@ -546,6 +561,7 @@ export const COURSE_FAQS = [
 export const BATCH_SEATS_CONFIG: Record<string, { totalSeats: number; initialEnrolled: number }> = {
   "jp-n5-morning": { totalSeats: 30, initialEnrolled: 0 },
   "jp-n5-evening": { totalSeats: 30, initialEnrolled: 0 },
+  "jp-n5-b2-evening": { totalSeats: 30, initialEnrolled: 0 },
   "jp-n4-evening": { totalSeats: 25, initialEnrolled: 0 },
   "jp-n3-regular": { totalSeats: 20, initialEnrolled: 0 },
   "de-a1-mwf": { totalSeats: 25, initialEnrolled: 0 },

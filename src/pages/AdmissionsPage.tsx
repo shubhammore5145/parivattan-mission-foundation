@@ -164,6 +164,9 @@ export default function AdmissionsPage() {
   const [availableCourses, setAvailableCourses] = useState<LanguageCourse[]>(() => getStoredCourses());
 
   useEffect(() => {
+    import("@/lib/courses-sync")
+      .then(({ syncCoursesFromCloud }) => syncCoursesFromCloud())
+      .catch(() => {});
     const handleCoursesSync = () => {
       setAvailableCourses(getStoredCourses());
     };
@@ -1327,9 +1330,10 @@ export default function AdmissionsPage() {
                     >
                       {formLevel.batches.map((b) => {
                         const s = getBatchSeatsInfo(b.id);
+                        const timelineNote = b.timeline || b.startDate ? ` [${b.timeline || b.startDate}]` : "";
                         return (
                           <option key={b.id} value={b.id}>
-                            {b.name} ({b.days}) {s.isFull ? "— [ADMISSION FULL (0 Left)]" : s.remainingSeats <= 5 ? `— [🔥 ONLY ${s.remainingSeats} SEATS LEFT! Fast Filling]` : `— [${s.remainingSeats} Seats Remaining / ${s.totalSeats}]`}
+                            {b.name} ({b.days}){timelineNote} {s.isFull ? "— [ADMISSION FULL (0 Left)]" : s.remainingSeats <= 5 ? `— [🔥 ONLY ${s.remainingSeats} SEATS LEFT! Fast Filling]` : `— [${s.remainingSeats} Seats Remaining / ${s.totalSeats}]`}
                           </option>
                         );
                       })}
@@ -1373,6 +1377,11 @@ export default function AdmissionsPage() {
                       value={formTiming}
                       className="w-full rounded-xl border border-[#d5d9cf] bg-[#f1f3ed] py-2.5 px-3.5 text-sm font-mono text-[#24312d]"
                     />
+                    {(formBatch?.timeline || formBatch?.startDate) && (
+                      <p className="mt-1.5 text-[11px] font-bold text-[#b5623b]">
+                        🗓 Batch Timeline: {formBatch.timeline || formBatch.startDate} ({formBatch.duration})
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>

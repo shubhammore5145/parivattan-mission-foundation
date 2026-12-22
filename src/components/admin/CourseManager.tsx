@@ -9,6 +9,7 @@ import {
   resetCustomCourses,
   INITIAL_LANGUAGE_COURSES,
 } from "@/data/languageCoursesData";
+import { syncCoursesFromCloud } from "@/lib/courses-sync";
 import { CountryFlagIcon } from "@/components/common/CountryFlagIcon";
 import {
   BookOpen,
@@ -42,6 +43,16 @@ const PRESET_COLORS = [
   { name: "Deep Purple", primary: "#7c3aed", light: "#f5f3ff", border: "#ddd6fe", text: "#5b21b6", accent: "#8b5cf6" },
   { name: "Forest Dark", primary: "#24312d", light: "#f2f4f3", border: "#d5ded9", text: "#24312d", accent: "#e5a37f" },
 ];
+
+const formatBatchStartDateLabel = (isoDate: string): string => {
+  if (!isoDate) return "";
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) return isoDate;
+  const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  if (isNaN(dt.getTime())) return isoDate;
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `Starts ${dt.getDate()} ${months[dt.getMonth()]} ${dt.getFullYear()}`;
+};
 
 export default function CourseManager() {
   const [courses, setCourses] = useState<LanguageCourse[]>(() => getStoredCourses());
@@ -89,6 +100,8 @@ export default function CourseManager() {
         days: string;
         time: string;
         duration: string;
+        startDate: string;
+        timeline: string;
         intake: number;
         badge: string;
       }[];
@@ -107,8 +120,9 @@ export default function CourseManager() {
     levels: [],
   });
 
-  // Re-sync on storage change
+  // Re-sync from cloud & storage events on mount
   useEffect(() => {
+    syncCoursesFromCloud(true).catch(() => {});
     const handleSync = () => {
       setCourses(getStoredCourses());
     };
@@ -170,6 +184,8 @@ export default function CourseManager() {
               days: "Monday, Wednesday & Friday",
               time: "10:00 AM – 11:30 AM",
               duration: "3 Months",
+              startDate: "",
+              timeline: "",
               intake: 30,
               badge: "Morning Batch",
             },
@@ -206,6 +222,8 @@ export default function CourseManager() {
         days: b.days,
         time: b.time,
         duration: b.duration,
+        startDate: b.startDate || "",
+        timeline: b.timeline || (b.startDate ? formatBatchStartDateLabel(b.startDate) : ""),
         intake: b.intake || 30,
         badge: b.badge || b.name,
       })),
@@ -266,6 +284,8 @@ export default function CourseManager() {
               days: "Tuesday, Thursday & Saturday",
               time: "6:00 PM – 7:30 PM",
               duration: "6 Months",
+              startDate: "",
+              timeline: "",
               intake: 30,
               badge: "Evening Batch",
             },
@@ -304,6 +324,8 @@ export default function CourseManager() {
             days: "Saturday & Sunday",
             time: "10:00 AM – 1:00 PM",
             duration: level.duration,
+            startDate: "",
+            timeline: "",
             intake: 25,
             badge: "Weekend Batch",
           },
@@ -395,6 +417,8 @@ export default function CourseManager() {
           days: b.days.trim(),
           time: b.time.trim(),
           duration: b.duration.trim() || lvl.duration.trim(),
+          ...(b.startDate?.trim() ? { startDate: b.startDate.trim() } : {}),
+          ...(b.timeline?.trim() ? { timeline: b.timeline.trim() } : {}),
           intake: Number(b.intake) || 30,
           intakeLabel: `${Number(b.intake) || 30} Students`,
           isLimitedSeats: true,
@@ -684,6 +708,7 @@ export default function CourseManager() {
                                     <p className="font-semibold text-stone-800">{b.name}</p>
                                     <p className="text-[11px] text-stone-500">
                                       {b.days} • {b.time}
+                                      {b.timeline ? ` • ${b.timeline}` : ""}
                                     </p>
                                   </div>
                                   <span className="text-[10px] bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-full border border-emerald-200">
@@ -1145,99 +1170,166 @@ export default function CourseManager() {
                           {lvl.batches.map((batch, bIdx) => (
                             <div
                               key={bIdx}
-                              className="rounded-xl border border-stone-200 bg-white p-3 grid grid-cols-1 sm:grid-cols-4 gap-2 items-center"
+                              className="rounded-xl border border-stone-200 bg-white p-3 space-y-2.5"
                             >
-                              <div>
-                                <label className="block text-[10px] text-stone-500 font-bold mb-0.5">
-                                  Batch Name
-                                </label>
-                                <input
-                                  type="text"
-                                  value={batch.name}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    setFormData((prev) => {
-                                      const updated = [...prev.levels];
-                                      updated[lvlIdx].batches[bIdx].name = val;
-                                      return { ...prev, levels: updated };
-                                    });
-                                  }}
-                                  placeholder="e.g. Regular Morning"
-                                  className="w-full rounded border border-stone-200 px-2 py-1 text-xs"
-                                />
-                              </div>
-
-                              <div>
-                                <label className="block text-[10px] text-stone-500 font-bold mb-0.5">
-                                  Days
-                                </label>
-                                <input
-                                  type="text"
-                                  value={batch.days}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    setFormData((prev) => {
-                                      const updated = [...prev.levels];
-                                      updated[lvlIdx].batches[bIdx].days = val;
-                                      return { ...prev, levels: updated };
-                                    });
-                                  }}
-                                  placeholder="e.g. Mon, Wed & Fri"
-                                  className="w-full rounded border border-stone-200 px-2 py-1 text-xs"
-                                />
-                              </div>
-
-                              <div>
-                                <label className="block text-[10px] text-stone-500 font-bold mb-0.5">
-                                  Time
-                                </label>
-                                <input
-                                  type="text"
-                                  value={batch.time}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    setFormData((prev) => {
-                                      const updated = [...prev.levels];
-                                      updated[lvlIdx].batches[bIdx].time = val;
-                                      return { ...prev, levels: updated };
-                                    });
-                                  }}
-                                  placeholder="e.g. 10:00 AM – 11:30 AM"
-                                  className="w-full rounded border border-stone-200 px-2 py-1 text-xs"
-                                />
-                              </div>
-
-                              <div className="flex items-center gap-2">
-                                <div className="flex-1">
+                              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
+                                <div>
                                   <label className="block text-[10px] text-stone-500 font-bold mb-0.5">
-                                    Seats
+                                    Batch Name
                                   </label>
                                   <input
-                                    type="number"
-                                    min="1"
-                                    value={batch.intake}
+                                    type="text"
+                                    value={batch.name}
                                     onChange={(e) => {
-                                      const val = Number(e.target.value) || 30;
+                                      const val = e.target.value;
                                       setFormData((prev) => {
                                         const updated = [...prev.levels];
-                                        updated[lvlIdx].batches[bIdx].intake = val;
+                                        updated[lvlIdx].batches[bIdx].name = val;
                                         return { ...prev, levels: updated };
                                       });
                                     }}
-                                    className="w-full rounded border border-stone-200 px-2 py-1 text-xs text-center"
+                                    placeholder="e.g. N5 B2 Batch"
+                                    className="w-full rounded border border-stone-200 px-2 py-1 text-xs"
                                   />
                                 </div>
 
-                                {lvl.batches.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveBatch(lvlIdx, bIdx)}
-                                    className="p-1.5 text-red-500 hover:text-red-700 mt-3"
-                                    title="Delete Batch"
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
-                                )}
+                                <div>
+                                  <label className="block text-[10px] text-stone-500 font-bold mb-0.5">
+                                    Days
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={batch.days}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setFormData((prev) => {
+                                        const updated = [...prev.levels];
+                                        updated[lvlIdx].batches[bIdx].days = val;
+                                        return { ...prev, levels: updated };
+                                      });
+                                    }}
+                                    placeholder="e.g. Mon, Wed & Fri"
+                                    className="w-full rounded border border-stone-200 px-2 py-1 text-xs"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[10px] text-stone-500 font-bold mb-0.5">
+                                    Time
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={batch.time}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setFormData((prev) => {
+                                        const updated = [...prev.levels];
+                                        updated[lvlIdx].batches[bIdx].time = val;
+                                        return { ...prev, levels: updated };
+                                      });
+                                    }}
+                                    placeholder="e.g. 7:00 PM – 8:30 PM"
+                                    className="w-full rounded border border-stone-200 px-2 py-1 text-xs"
+                                  />
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                  <div className="flex-1">
+                                    <label className="block text-[10px] text-stone-500 font-bold mb-0.5">
+                                      Seats
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min="1"
+                                      value={batch.intake}
+                                      onChange={(e) => {
+                                        const val = Number(e.target.value) || 30;
+                                        setFormData((prev) => {
+                                          const updated = [...prev.levels];
+                                          updated[lvlIdx].batches[bIdx].intake = val;
+                                          return { ...prev, levels: updated };
+                                        });
+                                      }}
+                                      className="w-full rounded border border-stone-200 px-2 py-1 text-xs text-center"
+                                    />
+                                  </div>
+
+                                  {lvl.batches.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveBatch(lvlIdx, bIdx)}
+                                      className="p-1.5 text-red-500 hover:text-red-700 mt-3"
+                                      title="Delete Batch"
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Editable Date, Timeline & Duration Row */}
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-stone-100">
+                                <div>
+                                  <label className="block text-[10px] text-stone-500 font-bold mb-0.5">
+                                    Start Date (Extendable)
+                                  </label>
+                                  <input
+                                    type="date"
+                                    value={batch.startDate || ""}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setFormData((prev) => {
+                                        const updated = [...prev.levels];
+                                        updated[lvlIdx].batches[bIdx].startDate = val;
+                                        updated[lvlIdx].batches[bIdx].timeline = val
+                                          ? formatBatchStartDateLabel(val)
+                                          : "";
+                                        return { ...prev, levels: updated };
+                                      });
+                                    }}
+                                    className="w-full rounded border border-stone-200 px-2 py-1 text-xs"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[10px] text-stone-500 font-bold mb-0.5">
+                                    Timeline Label
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={batch.timeline || ""}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setFormData((prev) => {
+                                        const updated = [...prev.levels];
+                                        updated[lvlIdx].batches[bIdx].timeline = val;
+                                        return { ...prev, levels: updated };
+                                      });
+                                    }}
+                                    placeholder="e.g. Starts 1 Jan 2027"
+                                    className="w-full rounded border border-stone-200 px-2 py-1 text-xs"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[10px] text-stone-500 font-bold mb-0.5">
+                                    Batch Duration
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={batch.duration}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setFormData((prev) => {
+                                        const updated = [...prev.levels];
+                                        updated[lvlIdx].batches[bIdx].duration = val;
+                                        return { ...prev, levels: updated };
+                                      });
+                                    }}
+                                    placeholder="e.g. 6 Months"
+                                    className="w-full rounded border border-stone-200 px-2 py-1 text-xs"
+                                  />
+                                </div>
                               </div>
                             </div>
                           ))}

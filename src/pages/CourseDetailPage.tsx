@@ -11,6 +11,7 @@ import {
   getBatchSeatsInfo,
 } from "@/data/languageCoursesData";
 import { syncBatchSeatsFromCloud } from "@/lib/batch-seats-sync";
+import { syncCoursesFromCloud } from "@/lib/courses-sync";
 import { CountryFlagIcon } from "@/components/common/CountryFlagIcon";
 import {
   Calendar,
@@ -55,22 +56,28 @@ export default function CourseDetailPage() {
   );
 
   useEffect(() => {
-    if (matchedLevel) {
-      setSelectedLevelId(matchedLevel.id);
-    } else if (course) {
-      setSelectedLevelId(course.levels[0].id);
-    }
-  }, [courseId, course, matchedLevel]);
+    setSelectedLevelId((prev) => {
+      if (course.levels.some((l) => l.id === prev) && matchedLevel?.id === course.levels[0]?.id) {
+        return prev;
+      }
+      return matchedLevel?.id || course.levels[0].id;
+    });
+  }, [courseId, course.id, matchedLevel?.id]);
 
   const level = course.levels.find((l) => l.id === selectedLevelId) || course.levels[0];
   const [showRegisterForm, setShowRegisterForm] = useState(false);
   const [, setSeatsVersion] = useState(0);
 
   useEffect(() => {
+    syncCoursesFromCloud().catch(() => {});
     syncBatchSeatsFromCloud();
-    const handleSeatsUpdate = () => setSeatsVersion((v) => v + 1);
-    window.addEventListener("batch-seats-updated", handleSeatsUpdate);
-    return () => window.removeEventListener("batch-seats-updated", handleSeatsUpdate);
+    const handleUpdate = () => setSeatsVersion((v) => v + 1);
+    window.addEventListener("batch-seats-updated", handleUpdate);
+    window.addEventListener("courses-updated", handleUpdate);
+    return () => {
+      window.removeEventListener("batch-seats-updated", handleUpdate);
+      window.removeEventListener("courses-updated", handleUpdate);
+    };
   }, []);
 
   useEffect(() => {
@@ -253,6 +260,12 @@ export default function CourseDetailPage() {
                           <span>Duration:</span>
                           <strong className="text-[#24312d]">{batch.duration}</strong>
                         </div>
+                        {(batch.timeline || batch.startDate) && (
+                          <div className="flex justify-between">
+                            <span>Timeline:</span>
+                            <strong className="text-[#b5623b]">{batch.timeline || batch.startDate}</strong>
+                          </div>
+                        )}
                         <div className="flex justify-between items-center">
                           <span>Available Seats / Intake:</span>
                           {(() => {

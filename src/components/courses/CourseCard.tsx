@@ -135,7 +135,7 @@ export default function CourseCard({ course, onEnroll, onOpenDetails }: CourseCa
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[#65706a]">
                   <span>Days: <strong className="text-[#24312d]">{batch.days}</strong></span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     {seats.isFull ? (
                       <span className="rounded bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800">
                         Batch Full (0/{seats.totalSeats})
@@ -147,6 +147,12 @@ export default function CourseCard({ course, onEnroll, onOpenDetails }: CourseCa
                     )}
                   </div>
                 </div>
+                {(batch.timeline || batch.startDate) && (
+                  <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-amber-50/90 border border-amber-200 px-2.5 py-1 text-[11px] font-bold text-amber-900">
+                    <Calendar size={12} className="text-[#b5623b] shrink-0" />
+                    <span>Timeline: {batch.timeline || batch.startDate}</span>
+                  </div>
+                )}
                 {/* Visual Seat Progress Bar */}
                 <div className="mt-1.5 w-full bg-[#e2e5dc] rounded-full h-1.5 overflow-hidden">
                   <div

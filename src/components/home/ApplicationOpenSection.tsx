@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   Sparkles,
@@ -15,6 +15,8 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { CountryFlagIcon } from "@/components/common/CountryFlagIcon";
+import { getStoredCourses, LanguageCourse } from "@/data/languageCoursesData";
+import { syncCoursesFromCloud } from "@/lib/courses-sync";
 
 interface LanguageItem {
   id: string;
@@ -27,51 +29,74 @@ interface LanguageItem {
   batchInfo: string;
 }
 
-const languages: LanguageItem[] = [
-  {
-    id: "japanese",
-    name: "JAPANESE",
-    nativeName: "日本語",
+const DEFAULT_POSTER_META: Record<string, { cardImage: string; highlight: string }> = {
+  japanese: {
     cardImage: "/img/poster-card-japanese.jpg",
-    levels: "Basic (N5), Medium (N4), Advanced (N3)",
     highlight: "JLPT Prep • Japan SSW Career Visa",
-    flagCode: "jp",
-    batchInfo: "Morning & Evening Batches",
   },
-  {
-    id: "german",
-    name: "GERMAN",
-    nativeName: "Deutsch",
+  german: {
     cardImage: "/img/poster-card-german.jpg",
-    levels: "A1, A2, B1 Levels",
     highlight: "Goethe Prep • Ausbildung & University Access",
-    flagCode: "de",
-    batchInfo: "Weekend & Evening Batches",
   },
-  {
-    id: "french",
-    name: "FRENCH",
-    nativeName: "Français",
+  french: {
     cardImage: "/img/poster-card-french.jpg",
-    levels: "A1, A2, B1 Levels",
     highlight: "DELF Certification • International Business",
-    flagCode: "fr",
-    batchInfo: "Daily Batches Available",
   },
-  {
-    id: "english",
-    name: "ENGLISH",
-    nativeName: "English",
+  english: {
     cardImage: "/img/poster-card-english.jpg",
-    levels: "Basic to Advanced Fluency",
     highlight: "Spoken English • Interview & Corporate Skills",
-    flagCode: "gb",
-    batchInfo: "Special Evening Batches",
   },
-];
+};
+
+function mapStoredCourseToBannerItem(course: LanguageCourse): LanguageItem {
+  const lowerId = course.id.toLowerCase();
+  const baseKey = lowerId.includes("japanese")
+    ? "japanese"
+    : lowerId.includes("german")
+    ? "german"
+    : lowerId.includes("french")
+    ? "french"
+    : lowerId.includes("english")
+    ? "english"
+    : lowerId;
+  const meta = DEFAULT_POSTER_META[baseKey];
+
+  const allBatches = course.levels.flatMap((l) => l.batches || []);
+  const batchNames = Array.from(new Set(allBatches.map((b) => b.name).filter(Boolean)));
+  const timelineBatch = allBatches.find((b) => b.timeline || b.startDate);
+  const timelineSuffix = timelineBatch ? ` • ${timelineBatch.timeline || timelineBatch.startDate}` : "";
+  const batchInfo =
+    batchNames.length > 0
+      ? `${allBatches.length} ${allBatches.length === 1 ? "Batch" : "Batches"}: ${batchNames.slice(0, 2).join(", ")}${batchNames.length > 2 ? ` +${batchNames.length - 2}` : ""}${timelineSuffix}`
+      : `Morning & Evening Batches${timelineSuffix}`;
+
+  return {
+    id: course.id,
+    name: course.name.replace(/\s*Language$/i, "").toUpperCase(),
+    nativeName: course.nativeName || course.name,
+    cardImage: meta?.cardImage || course.image || "/img/purpose.jpg",
+    levels: course.levelsSummary || course.levels.map((l) => l.level).join(", "),
+    highlight: meta?.highlight || course.tagline || course.shortDesc,
+    flagCode: (baseKey === "japanese" ? "jp" : baseKey === "german" ? "de" : baseKey === "french" ? "fr" : "gb"),
+    batchInfo,
+  };
+}
 
 export default function ApplicationOpenSection() {
   const [showPosterModal, setShowPosterModal] = useState(false);
+  const [storedCourses, setStoredCourses] = useState<LanguageCourse[]>(() => getStoredCourses());
+
+  useEffect(() => {
+    syncCoursesFromCloud().catch(() => {});
+    const handleSync = () => setStoredCourses(getStoredCourses());
+    window.addEventListener("courses-updated", handleSync);
+    return () => window.removeEventListener("courses-updated", handleSync);
+  }, []);
+
+  const languages = useMemo(
+    () => storedCourses.map(mapStoredCourseToBannerItem),
+    [storedCourses]
+  );
 
   // Open announcement popup once per session after 5 seconds if not already viewed
   useEffect(() => {

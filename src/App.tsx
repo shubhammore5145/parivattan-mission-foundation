@@ -1,7 +1,9 @@
+import { useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { syncCoursesFromCloud } from "@/lib/courses-sync";
 import Index from "./pages/Index";
 import AdminLogin from "./pages/AdminLogin";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -23,8 +25,13 @@ import GalleryPage from "./pages/GalleryPage";
 import ScrollToTop from "@/components/common/ScrollToTop";
 import { FloatingWhatsAppButton } from "@/components/common/FloatingWhatsAppButton";
 
-const App = () => (
-  <TooltipProvider>
+const App = () => {
+  useEffect(() => {
+    syncCoursesFromCloud().catch(() => {});
+  }, []);
+
+  return (
+    <TooltipProvider>
     <Toaster />
     <Sonner />
     <LiveVisitorsProvider>
@@ -96,6 +103,7 @@ const App = () => (
       </BrowserRouter>
     </LiveVisitorsProvider>
   </TooltipProvider>
-); 
+  );
+};
 
 export default App;
