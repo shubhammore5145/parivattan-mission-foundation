@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Sparkles,
@@ -11,6 +11,9 @@ import {
   ShieldCheck,
   ChevronRight,
 } from "lucide-react";
+import { getStoredCourses, LanguageCourse } from "@/data/languageCoursesData";
+import { CountryFlagIcon } from "@/components/common/CountryFlagIcon";
+import { syncCoursesFromCloud } from "@/lib/courses-sync";
 
 // Pixel-perfect, 100% self-contained vector SVG flags for razor-sharp rendering on all screens
 function JapanFlag({ className = "w-full h-full" }: { className?: string }) {
@@ -77,17 +80,20 @@ interface FlagCourse {
   FlagComponent: React.ComponentType<{ className?: string }>;
 }
 
-const COUNTRY_FLAGS: FlagCourse[] = [
+const BUILTIN_COUNTRY_THEMES: Record<
+  string,
   {
-    id: "japanese",
+    country: string;
+    themeColor: string;
+    themeGlow: string;
+    borderColor: string;
+    chipBg: string;
+    chipText: string;
+    FlagComponent?: React.ComponentType<{ className?: string }>;
+  }
+> = {
+  japanese: {
     country: "Japan",
-    language: "Japanese Language",
-    nativeScript: "日本語 • Nihongo",
-    flagEmoji: "🇯🇵",
-    badge: "JLPT N5, N4 & N3 (Basic, Medium, Advanced)",
-    levels: "Basic (N5), Medium (N4), Advanced (N3)",
-    duration: "6 – 7 Months",
-    route: "/courses/japanese",
     themeColor: "#bc002d",
     themeGlow: "rgba(188, 0, 45, 0.15)",
     borderColor: "rgba(188, 0, 45, 0.35)",
@@ -95,16 +101,8 @@ const COUNTRY_FLAGS: FlagCourse[] = [
     chipText: "#991b1b",
     FlagComponent: JapanFlag,
   },
-  {
-    id: "german",
+  german: {
     country: "Germany",
-    language: "German Language",
-    nativeScript: "Deutsch • Goethe",
-    flagEmoji: "🇩🇪",
-    badge: "Goethe A1 & A2",
-    levels: "A1 & A2 Levels",
-    duration: "3 – 4.5 Months",
-    route: "/courses/german",
     themeColor: "#d97706",
     themeGlow: "rgba(217, 119, 6, 0.15)",
     borderColor: "rgba(217, 119, 6, 0.35)",
@@ -112,16 +110,8 @@ const COUNTRY_FLAGS: FlagCourse[] = [
     chipText: "#92400e",
     FlagComponent: GermanyFlag,
   },
-  {
-    id: "english",
+  english: {
     country: "United Kingdom",
-    language: "English Language",
-    nativeScript: "Basic & Spoken English",
-    flagEmoji: "🇬🇧",
-    badge: "Spoken & Fluency",
-    levels: "Foundational & Fluency",
-    duration: "3 Months Intensive",
-    route: "/courses/english",
     themeColor: "#0284c7",
     themeGlow: "rgba(2, 132, 199, 0.15)",
     borderColor: "rgba(2, 132, 199, 0.35)",
@@ -129,16 +119,8 @@ const COUNTRY_FLAGS: FlagCourse[] = [
     chipText: "#0369a1",
     FlagComponent: UKFlag,
   },
-  {
-    id: "french",
+  french: {
     country: "France",
-    language: "French Language",
-    nativeScript: "Français • DELF",
-    flagEmoji: "🇫🇷",
-    badge: "DELF A1 Immersion",
-    levels: "A1 Immersion Level",
-    duration: "3 Months Daily",
-    route: "/courses/french",
     themeColor: "#7c3aed",
     themeGlow: "rgba(124, 58, 237, 0.15)",
     borderColor: "rgba(124, 58, 237, 0.35)",
@@ -146,10 +128,69 @@ const COUNTRY_FLAGS: FlagCourse[] = [
     chipText: "#5b21b6",
     FlagComponent: FranceFlag,
   },
-];
+};
+
+interface DynamicFlagCard extends Omit<FlagCourse, "FlagComponent"> {
+  FlagComponent?: React.ComponentType<{ className?: string }>;
+  batchSummary: string;
+  batchCount: number;
+  upcomingTimeline?: string;
+}
+
+function mapCourseToCard(course: LanguageCourse): DynamicFlagCard {
+  const lowerId = course.id.toLowerCase();
+  const matchedTheme =
+    BUILTIN_COUNTRY_THEMES[lowerId] ||
+    (lowerId.includes("japanese") ? BUILTIN_COUNTRY_THEMES.japanese : undefined) ||
+    (lowerId.includes("german") ? BUILTIN_COUNTRY_THEMES.german : undefined) ||
+    (lowerId.includes("english") ? BUILTIN_COUNTRY_THEMES.english : undefined) ||
+    (lowerId.includes("french") ? BUILTIN_COUNTRY_THEMES.french : undefined);
+
+  const allBatches = course.levels.flatMap((lvl) => lvl.batches || []);
+  const batchNames = Array.from(new Set(allBatches.map((b) => b.name).filter(Boolean)));
+  const batchSummary =
+    batchNames.length > 0
+      ? batchNames.slice(0, 2).join(" • ") + (batchNames.length > 2 ? ` +${batchNames.length - 2}` : "")
+      : `${allBatches.length || 1} Batch Available`;
+  const timelineBatch = allBatches.find((b) => b.timeline || b.startDate);
+  const upcomingTimeline = timelineBatch
+    ? `${timelineBatch.name}: ${timelineBatch.timeline || timelineBatch.startDate}`
+    : undefined;
+
+  return {
+    id: course.id,
+    country: matchedTheme?.country || course.nativeName || "Certified Program",
+    language: course.name,
+    nativeScript: course.nativeName || course.tagline || course.name,
+    flagEmoji: course.flag || "🎓",
+    badge: course.levelsSummary || course.levels.map((l) => l.level).join(", "),
+    levels: course.levelsSummary || course.levels.map((l) => l.level).join(", "),
+    duration: course.durationSummary || course.levels[0]?.duration || "3 – 6 Months",
+    route: `/courses/${course.id}`,
+    themeColor: matchedTheme?.themeColor || course.colorScheme?.primary || "#b5623b",
+    themeGlow: matchedTheme?.themeGlow || "rgba(181, 98, 59, 0.15)",
+    borderColor: matchedTheme?.borderColor || course.colorScheme?.border || "rgba(181, 98, 59, 0.35)",
+    chipBg: matchedTheme?.chipBg || course.colorScheme?.light || "#fbf5f1",
+    chipText: matchedTheme?.chipText || course.colorScheme?.text || "#92400e",
+    FlagComponent: matchedTheme?.FlagComponent,
+    batchSummary,
+    batchCount: allBatches.length,
+    upcomingTimeline,
+  };
+}
 
 export default function HomeCoursesSection() {
   const navigate = useNavigate();
+  const [courses, setCourses] = useState<LanguageCourse[]>(() => getStoredCourses());
+
+  useEffect(() => {
+    syncCoursesFromCloud().catch(() => {});
+    const handleSync = () => setCourses(getStoredCourses());
+    window.addEventListener("courses-updated", handleSync);
+    return () => window.removeEventListener("courses-updated", handleSync);
+  }, []);
+
+  const displayedCards = useMemo(() => courses.map(mapCourseToCard), [courses]);
 
   return (
     <section
@@ -201,9 +242,9 @@ export default function HomeCoursesSection() {
           </div>
         </div>
 
-        {/* 4 Interactive Country Flag Cards */}
+        {/* Interactive Course & Country Flag Cards (synced dynamically from Admin) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
-          {COUNTRY_FLAGS.map((item) => {
+          {displayedCards.map((item) => {
             const Flag = item.FlagComponent;
             return (
               <div
@@ -232,7 +273,11 @@ export default function HomeCoursesSection() {
                 <div>
                   {/* Flag Container with Realistic Sheen & Ratio */}
                   <div className="relative aspect-[3/2] w-full overflow-hidden rounded-2xl border border-[#d9ddd4] bg-stone-100 shadow-sm transition-transform duration-500 ease-out group-hover:scale-[1.04]">
-                    <Flag className="w-full h-full object-cover" />
+                    {Flag ? (
+                      <Flag className="w-full h-full object-cover" />
+                    ) : (
+                      <CountryFlagIcon courseId={item.id} size="fill" className="w-full h-full object-cover" />
+                    )}
 
                     {/* Subtle glass reflection overlay */}
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-black/10 via-transparent to-white/25 opacity-80" />
@@ -279,6 +324,19 @@ export default function HomeCoursesSection() {
                       <Clock size={11} className="text-[#b5623b]" />
                       <span>{item.duration}</span>
                     </div>
+
+                    <div className="mt-2 flex items-center justify-center gap-1 text-[11px] font-semibold text-[#526059]">
+                      <Calendar size={11} className="text-[#b5623b] shrink-0" />
+                      <span className="truncate max-w-[210px]" title={item.batchSummary}>
+                        {item.batchCount} {item.batchCount === 1 ? "Batch" : "Batches"}: {item.batchSummary}
+                      </span>
+                    </div>
+
+                    {item.upcomingTimeline && (
+                      <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                        <span>🗓 {item.upcomingTimeline}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 

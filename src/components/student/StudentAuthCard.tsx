@@ -453,7 +453,7 @@ export const StudentAuthCard: React.FC<StudentAuthCardProps> = ({
             </div>
 
             {/* Live Auto-Detection Radar Box */}
-            <div className="bg-blue-50/70 border border-blue-200/70 rounded-2xl p-4 mb-4">
+            <div className="bg-blue-50/70 border border-blue-200/70 rounded-2xl p-4 mb-3">
               <div className="flex items-start gap-3">
                 <div className="relative mt-0.5 shrink-0">
                   <div className="w-3 h-3 rounded-full bg-[#3b5bfd] animate-ping opacity-75" />
@@ -468,6 +468,15 @@ export const StudentAuthCard: React.FC<StudentAuthCardProps> = ({
                   </p>
                 </div>
               </div>
+            </div>
+
+            {/* Spam / Junk Folder Notice */}
+            <div className="bg-amber-50 border border-amber-200/90 rounded-xl px-3.5 py-2.5 mb-4 flex items-start gap-2.5">
+              <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-0.5" />
+              <p className="text-[11px] text-amber-900 leading-relaxed">
+                <strong className="font-bold">Note:</strong> Email can also arrive in your{" "}
+                <strong className="font-bold">Spam / Junk folder</strong>. If you don&apos;t see it in Inbox, please check Spam and mark it as &ldquo;Not Spam&rdquo;.
+              </p>
             </div>
 
             {/* Primary Action Button: "I clicked verification link in email" */}

@@ -111,6 +111,7 @@ async function fetchRemoteSubscriptions(): Promise<SubscriptionResponse> {
       const res = await fetch(url, {
         method: "GET",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
         signal: controller.signal,
       });
 

@@ -12,6 +12,7 @@ import {
   getStoredCourses,
 } from "@/data/languageCoursesData";
 import { syncBatchSeatsFromCloud } from "@/lib/batch-seats-sync";
+import { syncCoursesFromCloud } from "@/lib/courses-sync";
 import { CountryFlagIcon } from "@/components/common/CountryFlagIcon";
 import {
   Sparkles,
@@ -37,7 +38,8 @@ export default function CoursesPage() {
   const [coursesList, setCoursesList] = useState<LanguageCourse[]>(() => getStoredCourses());
 
   useEffect(() => {
-    // Sync seats live from cloud immediately on visit
+    // Sync custom courses & live seats from cloud immediately on visit
+    syncCoursesFromCloud().catch(() => {});
     syncBatchSeatsFromCloud();
 
     const handleCoursesUpdate = () => {

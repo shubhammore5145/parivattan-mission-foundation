@@ -65,6 +65,10 @@ export async function handleDonationsRequest(req, res) {
     const method = (req.method || "GET").toUpperCase();
 
     if (method === "GET") {
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+      res.setHeader("CDN-Cache-Control", "no-store");
+      res.setHeader("Vercel-CDN-Cache-Control", "no-store");
+      res.setHeader("Pragma", "no-cache");
       const docs = await collection
         .find({})
         .sort({ created_at: -1 })

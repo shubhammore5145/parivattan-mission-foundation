@@ -193,7 +193,10 @@ export async function handleVisitorsRequest(req, res) {
 
     if (req.method === "GET" || req.method === "HEAD") {
       try {
-        res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+        res.setHeader("CDN-Cache-Control", "no-store");
+        res.setHeader("Vercel-CDN-Cache-Control", "no-store");
+        res.setHeader("Pragma", "no-cache");
       } catch {}
 
       const url = new URL(req.url, "http://localhost");

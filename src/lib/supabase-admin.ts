@@ -520,6 +520,22 @@ export const getAllAdmissions = async (forceFresh = false): Promise<Admission[]>
                 console.warn("[MongoDB Atlas] Error parsing cloud batch overrides:", parseErr);
               }
             }
+
+            // Process custom courses & batches configuration from MongoDB Atlas
+            const sysCoursesRow = result.data.find(
+              (r: any) =>
+                r.id === "00000000-0000-0000-0000-000000000002" ||
+                r.program === "SYSTEM_CUSTOM_COURSES" ||
+                r.name === "SYSTEM_CUSTOM_COURSES"
+            );
+            if (sysCoursesRow?.message) {
+              import("./courses-sync")
+                .then(({ applyCloudCoursesPayload }) => {
+                  applyCloudCoursesPayload(sysCoursesRow.message);
+                })
+                .catch(() => {});
+            }
+
             return result.data.map(normalizeAdmission).filter(isRealCourseAdmission);
           }
         }
@@ -1634,7 +1650,10 @@ export const getVisitorStats = async (forceFresh = false): Promise<VisitorStats>
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3500);
-    const res = await fetch("/api/visitors", { signal: controller.signal });
+    const res = await fetch(`/api/visitors?_t=${Date.now()}`, {
+      signal: controller.signal,
+      cache: "no-store",
+    });
     clearTimeout(timeoutId);
 
     if (res.ok) {
@@ -1677,8 +1696,9 @@ export const getVisitorsForDate = async (targetDate: Date | string): Promise<num
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3500);
-    const res = await fetch(`/api/visitors?date=${dateFormatted}`, {
+    const res = await fetch(`/api/visitors?date=${dateFormatted}&_t=${Date.now()}`, {
       signal: controller.signal,
+      cache: "no-store",
     });
     clearTimeout(timeoutId);
     if (res.ok) {

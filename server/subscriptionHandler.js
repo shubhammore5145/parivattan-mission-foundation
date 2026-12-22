@@ -232,7 +232,10 @@ export async function handleSubscriptionsRequest(req, res) {
   try {
     const data = await fetchLiveSubscriptionsData();
     res.setHeader("Content-Type", "application/json");
-    res.setHeader("Cache-Control", "public, s-maxage=120, stale-while-revalidate=300");
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+    res.setHeader("CDN-Cache-Control", "no-store");
+    res.setHeader("Vercel-CDN-Cache-Control", "no-store");
+    res.setHeader("Pragma", "no-cache");
     res.statusCode = 200;
     return res.end(JSON.stringify(data));
   } catch (err) {
